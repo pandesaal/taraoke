@@ -28,8 +28,16 @@ npm install
 
 ## Running the Project
 
+Start the web app:
+
 ```bash
 npm run dev
+```
+
+Start the lobby server (rooms, queue and scores) in a second terminal. It listens on port `3001`; set `PORT` to change it, and `VITE_SERVER_URL` on the web app to point to it.
+
+```bash
+npm run server
 ```
 
 ## Contributions
