@@ -30,5 +30,11 @@ export function useSongClock() {
 		setPlaying(false);
 	}, [getTimeMs]);
 
-	return { playing, getTimeMs, play, pause };
+	/** Stops and rewinds to the start of the song. */
+	const reset = useCallback(() => {
+		state.current = { startedAt: 0, offsetMs: 0, playing: false };
+		setPlaying(false);
+	}, []);
+
+	return { playing, getTimeMs, play, pause, reset };
 }

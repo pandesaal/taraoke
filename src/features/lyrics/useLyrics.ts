@@ -5,7 +5,8 @@ import Lyric, { type Line } from "lrc-file-parser";
 // timer, so the current line is instead derived from the song clock to stay in
 // sync with the backing track.
 export function useLyrics(lrc: string): Line[] {
-	return useMemo(() => new Lyric({ lyric: lrc }).lines, [lrc]);
+	// Blank lines are kept: they clear the screen during instrumental breaks.
+	return useMemo(() => new Lyric({ lyric: lrc, isRemoveBlankLine: false }).lines, [lrc]);
 }
 
 /** Index of the line being sung at `timeMs`, or -1 before the first line. */

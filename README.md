@@ -26,6 +26,22 @@ Run the following command in the project root to install Javascript dependencies
 npm install
 ```
 
+### 3. Setup .env
+
+For MacOS/Linux:
+
+```bash
+cp .env.example .env
+```
+
+For Windows:
+
+```bash
+copy .env.example .env
+```
+
+then replace the values as needed.
+
 ## Running the Project
 
 Start the web app:

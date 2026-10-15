@@ -6,6 +6,8 @@ export interface Song {
 	artist: string;
 	/** Background video. Leave undefined for a plain black background. */
 	videoSrc?: string;
+	/** Backing track (music without vocals). Leave undefined for silence. */
+	bgmSrc?: string;
 	/** Time-synced lyrics in LRC format ([mm:ss.xx] text). */
 	lrc: string;
 }
