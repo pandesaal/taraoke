@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
-import BackButton from "./components/BackButton";
+import { AppHeader } from "./components/AppHeader";
+import { Splash } from "./components/Splash";
 import { PitchMeter } from "./features/pitch/PitchMeter";
 import { KaraokeStage } from "./features/stage/KaraokeStage";
 import { placeholderSong } from "./songs/song";
@@ -9,23 +10,40 @@ const UploadPage = lazy(() =>
 	import("./features/extraction/UploadPage").then((module) => ({ default: module.UploadPage })),
 );
 
+const SongbookPage = lazy(() =>
+	import("./features/songbook/SongbookPage").then((module) => ({ default: module.SongbookPage })),
+);
+
 // Minimal path-based routing. Swap for a router library once there are more pages.
 function App() {
 	if (window.location.pathname === "/upload") {
 		return (
-			<Suspense>
+			<Suspense fallback={<Splash />}>
 				<UploadPage />
+			</Suspense>
+		);
+	}
+
+	if (window.location.pathname === "/songbook") {
+		return (
+			<Suspense fallback={<Splash />}>
+				<SongbookPage />
 			</Suspense>
 		);
 	}
 
 	if (window.location.pathname === "/pitch") {
 		return (
-			<main className="relative flex min-h-svh flex-col items-center justify-center gap-6 px-4 py-20">
-				<BackButton onExit={() => (window.location.href = "/")} />
-				<h1 className="text-4xl font-medium tracking-tight md:text-6xl">Pitch detector</h1>
-				<PitchMeter />
-			</main>
+			<div className="min-h-svh">
+				<AppHeader />
+				<main className="mx-auto flex max-w-6xl flex-col items-center gap-8 px-4 py-12 sm:px-6 md:py-16">
+					<header className="text-center">
+						<h1 className="text-5xl md:text-6xl">Pitch check</h1>
+						<p className="mt-2 text-lg text-white/60">Sing a note to see how close you are to it.</p>
+					</header>
+					<PitchMeter />
+				</main>
+			</div>
 		);
 	}
 

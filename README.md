@@ -40,7 +40,7 @@ For Windows:
 copy .env.example .env
 ```
 
-then replace the values as needed.
+Replace `MONGODB_URI`and `MONGODB_DB` as needed.
 
 ## Running the Project
 
@@ -55,6 +55,18 @@ Start the lobby server (rooms, queue and scores) in a second terminal. It listen
 ```bash
 npm run server
 ```
+
+## Songbook database
+
+Songs are saved by the server in MongoDB, so they're kept when it restarts and shared by everyone using it. Set `MONGODB_URI` in `.env` (and `MONGODB_DB`, `taraoke` by default):
+
+Song details go in the `songs` collection, and the video, backing track and vocals in GridFS (`songFiles`). Videos take the most space, so a free Atlas cluster (512 MB) holds roughly a few dozen songs.
+
+Songs saved in the browser by older versions of the app show up on the Songbook page with a button to move them to the server.
+
+## Background videos
+
+Songs uploaded as audio only (an MP3, for example) have no picture, so they play a looping background video behind the lyrics instead. Put `.mp4`, `.webm` or `.mov` files in `src/assets/backgrounds/` and they're picked up automatically, with no list to update. Each song always gets the same one, chosen from the song's ID. Keep them short, muted-friendly loops (a few MB each), since they're bundled with the app.
 
 ## Contributions
 

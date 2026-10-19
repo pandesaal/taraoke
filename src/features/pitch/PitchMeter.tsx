@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { Mic, MicOff } from "lucide-react";
+import { panel, primaryButton } from "../../components/styles";
 import type { PitchReading } from "./notes";
 import { SILENCE_THRESHOLD, type PitchListener } from "./pitchDetector";
 import { usePitch } from "./usePitch";
@@ -26,59 +27,57 @@ export function PitchMeter() {
 	const inTune = pitch !== null && Math.abs(pitch.cents) <= 10;
 
 	return (
-		<div className="flex w-full flex-col items-center gap-6">
+		<div className="flex w-full flex-col items-center gap-8">
 			{status === "denied" && (
-				<p className="max-w-md text-center text-red-400">
+				<p className="max-w-md text-center text-pink">
 					Microphone access was blocked. Allow it in your browser's site settings, then try
 					again.
 				</p>
 			)}
-			{status === "error" && <p className="max-w-md text-center text-red-400">Error: {error}</p>}
+			{status === "error" && <p className="max-w-md text-center text-pink">Error: {error}</p>}
 
 			<section
 				aria-live="polite"
-				className="flex w-full max-w-md flex-col items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 p-8 shadow-lg shadow-black/40"
+				className={`${panel} flex w-full max-w-xl flex-col items-center gap-4 p-8 md:p-12`}
 			>
-				<div className="text-8xl leading-none font-semibold text-white tabular-nums">
+				<div
+					className={`font-display text-9xl leading-none tabular-nums transition-colors ${
+						inTune ? "text-brand" : "text-white"
+					}`}
+				>
 					{pitch ? (
 						<>
 							{pitch.note}
-							<sub className="text-4xl text-zinc-500">{pitch.octave}</sub>
+							<sub className="text-5xl text-white/40">{pitch.octave}</sub>
 						</>
 					) : (
 						"–"
 					)}
 				</div>
-				<div className="min-h-[1.5em] font-mono text-xl text-white">
-					{pitch ? `${pitch.frequency.toFixed(1)} Hz` : listening ? "Sing something…" : ""}
+				<div className="min-h-[1.5em] text-xl text-white/80 tabular-nums">
+					{pitch ? `${pitch.frequency.toFixed(1)} Hz` : listening ? "Sing something…" : "Start the mic to begin"}
 				</div>
 
 				<div
 					aria-label="Cents off from the nearest note"
-					className="relative h-8 w-full overflow-hidden rounded-lg bg-zinc-900"
+					className="relative mt-2 h-10 w-full overflow-hidden rounded-full bg-ink-900"
 				>
-					<div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-zinc-700" />
+					<div className="absolute inset-y-2 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-white/20" />
 					{pitch && (
 						<div
-							className={`absolute inset-y-1 w-1.5 -translate-x-1/2 rounded-full transition-[left] duration-75 ease-linear ${
-								inTune ? "bg-green-500" : "bg-purple-500"
+							className={`absolute inset-y-1.5 w-2 -translate-x-1/2 rounded-full transition-[left] duration-75 ease-linear ${
+								inTune ? "bg-sunny" : "bg-magenta"
 							}`}
 							style={{ left: `${50 + pitch.cents}%` }}
 						/>
 					)}
 				</div>
-				<div className="min-h-[1.5em] font-mono text-zinc-400">
+				<div className="min-h-[1.5em] text-white/60 tabular-nums">
 					{pitch ? `${pitch.cents > 0 ? "+" : ""}${pitch.cents} cents` : ""}
 				</div>
 
-				<div
-					aria-label="Input volume"
-					className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900"
-				>
-					<div
-						className="h-full bg-purple-500/50"
-						style={{ width: `${Math.min(volume * 400, 100)}%` }}
-					/>
+				<div aria-label="Input volume" className="h-1.5 w-full overflow-hidden rounded-full bg-ink-900">
+					<div className="h-full bg-brand" style={{ width: `${Math.min(volume * 400, 100)}%` }} />
 				</div>
 			</section>
 
@@ -86,7 +85,7 @@ export function PitchMeter() {
 				type="button"
 				onClick={listening ? stop : start}
 				disabled={status === "requesting"}
-				className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-purple-500/50 bg-purple-500/10 px-6 py-3 font-medium text-white hover:border-purple-500 disabled:cursor-wait disabled:opacity-60"
+				className={`${primaryButton} px-8 py-3 text-lg disabled:cursor-wait`}
 			>
 				{listening ? <MicOff size={20} /> : <Mic size={20} />}
 				{status === "requesting" ? "Waiting for permission…" : listening ? "Stop" : "Start microphone"}

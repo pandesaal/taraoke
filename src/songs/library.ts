@@ -1,58 +1,119 @@
-// Processed songs, saved in the browser's IndexedDB (idb-keyval) so the
-// pipeline only runs once per video.
-import { createStore, del, entries, set } from "idb-keyval";
-import type { Note } from "../features/scoring/referenceNotes";
+// The songbook: processed songs, saved on the server (MongoDB, see
+// server/songs.ts) so the pipeline only runs once per video and songs are
+// shared by everyone using the same server.
+import { SERVER_URL } from "../lib/serverUrl";
+import type { SongFileKind, SongRecord, SongUpdate } from "../../shared/songs";
+import { backgroundFor } from "./backgrounds";
 import type { Song } from "./song";
 
-export interface StoredSong {
-	id: string;
-	title: string;
-	artist: string;
-	createdAt: number;
+export type StoredSong = SongRecord;
+
+export interface NewSongFiles {
+	/** The uploaded file: a music video, or just audio (e.g. an MP3). */
 	video: Blob;
 	bgm: Blob;
 	vocals: Blob;
-	lrc: string;
-	/** Notes to score against. Missing on songs saved before scoring was added; see ensureNotes(). */
-	notes?: Note[];
-	/** NOTES_VERSION the notes were extracted with. Missing means version 1. */
-	notesVersion?: number;
-	/** Missing on songs saved before lyrics lookup was added (those were transcribed). */
-	lyricsSource?: "lrclib" | "whisper";
 }
 
-const store = createStore("taraoke", "songs");
+const API = `${SERVER_URL}/api/songs`;
 
-export async function saveSong(song: StoredSong) {
-	await set(song.id, song, store);
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+	let response: Response;
+	try {
+		response = await fetch(`${API}${path}`, init);
+	} catch {
+		throw new Error(`Can't reach the server at ${SERVER_URL}. Is it running (npm run server)?`);
+	}
+	if (!response.ok) {
+		const body = await response.json().catch(() => null);
+		throw new Error(body?.error ?? `${response.status} ${response.statusText}`);
+	}
+	return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
-export async function deleteSong(id: string) {
-	await del(id, store);
+const json = (method: string, body: unknown): RequestInit => ({
+	method,
+	headers: { "Content-Type": "application/json" },
+	body: JSON.stringify(body),
+});
+
+export function fileUrl(id: string, kind: SongFileKind) {
+	return `${API}/${encodeURIComponent(id)}/files/${kind}`;
 }
 
-export async function listSongs(): Promise<StoredSong[]> {
-	const all = await entries<string, StoredSong>(store);
-	return all.map(([, song]) => song).sort((a, b) => b.createdAt - a.createdAt);
+export async function fetchFile(id: string, kind: SongFileKind): Promise<Blob> {
+	const response = await fetch(fileUrl(id, kind));
+	if (!response.ok) throw new Error(`Couldn't download the song's ${kind} (${response.status})`);
+	return response.blob();
 }
 
-/** Creates playable object URLs. Call `release()` when the song is no longer shown. */
-export function toPlayableSong(stored: StoredSong): { song: Song; release: () => void } {
-	const videoSrc = URL.createObjectURL(stored.video);
-	const bgmSrc = URL.createObjectURL(stored.bgm);
+export function listSongs(): Promise<StoredSong[]> {
+	return request("");
+}
+
+export function updateSong(id: string, update: SongUpdate): Promise<StoredSong> {
+	return request(`/${encodeURIComponent(id)}`, json("PATCH", update));
+}
+
+export function deleteSong(id: string): Promise<void> {
+	return request(`/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** Uploads one file, reporting progress (0 to 1) as it goes. fetch() can't report upload progress. */
+function uploadFile(id: string, kind: SongFileKind, file: Blob, onProgress: (loaded: number) => void) {
+	return new Promise<void>((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		xhr.open("PUT", fileUrl(id, kind));
+		xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+		xhr.upload.onprogress = (event) => onProgress(event.loaded);
+		xhr.onload = () =>
+			xhr.status < 300 ? resolve() : reject(new Error(`Couldn't upload the ${kind} (${xhr.status})`));
+		xhr.onerror = () => reject(new Error(`Couldn't upload the ${kind}: the server didn't respond`));
+		xhr.send(file);
+	});
+}
+
+/** Saves a new song and its files. `onProgress` gets 0 to 1 across all the uploads. */
+export async function addSong(
+	song: Omit<StoredSong, "files" | "videoType" | "videoName">,
+	files: NewSongFiles,
+	onProgress: (progress: number) => void = () => {},
+): Promise<StoredSong> {
+	const videoName = files.video instanceof File ? files.video.name : "";
+	await request("", json("POST", { ...song, videoType: files.video.type, videoName }));
+	const kinds = ["video", "bgm", "vocals"] as const;
+	const total = kinds.reduce((sum, kind) => sum + files[kind].size, 0) || 1;
+	let done = 0;
+	try {
+		for (const kind of kinds) {
+			await uploadFile(song.id, kind, files[kind], (loaded) => onProgress((done + loaded) / total));
+			done += files[kind].size;
+		}
+	} catch (err) {
+		// Don't leave a half-uploaded song behind.
+		await deleteSong(song.id).catch(() => {});
+		throw err;
+	}
+	return { ...song, videoType: files.video.type, videoName, files: [...kinds] };
+}
+
+/** Whether the uploaded file is audio only, with no picture to show. */
+function isAudioOnly(song: StoredSong) {
+	if (song.videoType) return song.videoType.startsWith("audio/");
+	return /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus)$/i.test(song.videoName);
+}
+
+export function toPlayableSong(stored: StoredSong): Song {
+	const audioOnly = isAudioOnly(stored);
 	return {
-		song: {
-			id: stored.id,
-			title: stored.title,
-			artist: stored.artist,
-			videoSrc,
-			bgmSrc,
-			lrc: stored.lrc,
-			notes: stored.notes,
-		},
-		release: () => {
-			URL.revokeObjectURL(videoSrc);
-			URL.revokeObjectURL(bgmSrc);
-		},
+		id: stored.id,
+		title: stored.title,
+		artist: stored.artist,
+		// Audio uploads get a looping background video instead (see backgrounds.ts).
+		videoSrc: audioOnly ? backgroundFor(stored.id) : fileUrl(stored.id, "video"),
+		videoLoops: audioOnly,
+		bgmSrc: fileUrl(stored.id, "bgm"),
+		lrc: stored.lrc,
+		notes: stored.notes,
 	};
 }

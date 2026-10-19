@@ -1,4 +1,5 @@
 import { ArrowLeft } from "lucide-react";
+import { overlayIconButton } from "./styles";
 
 interface BackButtonProps {
 	pause?: () => void;
@@ -14,7 +15,7 @@ function BackButton({ pause, onExit }: BackButtonProps) {
 				onExit?.();
 			}}
 			aria-label="Back"
-			className="absolute top-4 left-4 z-10 cursor-pointer rounded-full bg-black/40 p-3 text-white/60 hover:bg-black/60 hover:text-white">
+			className={`absolute top-4 left-4 z-10 ${overlayIconButton}`}>
 			<ArrowLeft size={20} />
 		</button>
 	);

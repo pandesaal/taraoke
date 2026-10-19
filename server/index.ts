@@ -5,6 +5,7 @@ import cors from "cors";
 import express from "express";
 import { Server } from "socket.io";
 import type { ClientToServerEvents, RoomState, ServerToClientEvents } from "../shared/events.ts";
+import { connectSongs, songsRouter } from "./songs.ts";
 import { prepareWhisper, transcribeToLrc } from "./transcribe.ts";
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -28,6 +29,8 @@ app.post("/api/transcribe", express.raw({ type: "audio/wav", limit: "100mb" }), 
 		res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
 	}
 });
+
+app.use("/api/songs", songsRouter);
 
 const httpServer = createServer(app);
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
@@ -102,6 +105,7 @@ io.on("connection", (socket) => {
 
 httpServer.listen(PORT, () => {
 	console.log(`Lobby server listening on http://localhost:${PORT}`);
+	connectSongs().catch((err) => console.error("[songs] Couldn't connect to MongoDB (set MONGODB_URI in .env):", err));
 	// Gets the model and whisper.cpp ready now, so the first upload doesn't wait for it.
 	prepareWhisper().catch((err) => console.error("[whisper] Setup failed:", err));
 });
