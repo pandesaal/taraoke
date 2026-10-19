@@ -44,5 +44,11 @@ export function usePitch(onReading: PitchListener) {
 
 	useEffect(() => () => detectorRef.current?.stop(), []);
 
-	return { status, error, start, stop };
+	/** The running detector's latencies (see PitchDetector), or null when it isn't running. */
+	const latency = useCallback(() => {
+		const detector = detectorRef.current;
+		return detector ? { inputMs: detector.inputLatencyMs, outputMs: detector.outputLatencyMs } : null;
+	}, []);
+
+	return { status, error, start, stop, latency };
 }

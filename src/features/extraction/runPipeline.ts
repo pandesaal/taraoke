@@ -2,14 +2,16 @@
 //   1. Extract the audio from the video (FFmpeg)
 //   2. Separate vocals from the backing track (HT-Demucs), while looking up
 //      the song's synced lyrics on LRCLIB
-//   3. Lyrics: shift the LRCLIB timings to match the video's vocals, or, when
+//   3. Lyrics: align the LRCLIB (studio track) timings to the video's vocals, or, when
 //      the song isn't listed, transcribe the vocals on the server (whisper.cpp)
-//   4. Encode the backing track and vocals to MP3 (FFmpeg)
+//   4. Find the notes sung in the vocals, for pitch scoring
+//   5. Encode the backing track and vocals to MP3 (FFmpeg)
+import type { Note } from "../scoring/referenceNotes";
 import { encodeMp3, extractAudio } from "./extractAudio";
-import { findLyricsOffset, findSyncedLyrics, shiftLrc } from "./fetchLyrics";
+import { alignLyrics, findSyncedLyrics } from "./fetchLyrics";
 import { WHISPER_SAMPLE_RATE, type StereoAudio } from "./types";
 import { transcribeLyrics } from "./transcribeLyrics";
-import { separateInWorker } from "./workerClient";
+import { extractNotesInWorker, separateInWorker } from "./workerClient";
 
 export const PIPELINE_STEPS = [
 	{ id: "extract", label: "Extracting audio from video" },
@@ -17,6 +19,7 @@ export const PIPELINE_STEPS = [
 	{ id: "separationModel", label: "Loading vocal separation model (~166 MB, first time only)" },
 	{ id: "separate", label: "Separating vocals from music" },
 	{ id: "transcribe", label: "Transcribing lyrics on the server (only if lyrics weren't found)" },
+	{ id: "notes", label: "Finding the notes to score against" },
 	{ id: "encode", label: "Encoding backing track and vocals (MP3)" },
 ] as const;
 
@@ -35,6 +38,8 @@ export interface PipelineResult {
 	bgm: Blob;
 	/** Isolated vocals, kept as the reference for pitch scoring. */
 	vocals: Blob;
+	/** Notes sung in the vocals, which the singer is scored against. */
+	notes: Note[];
 	/** Lyrics in LRC format. Review before use, especially transcribed ones. */
 	lrc: string;
 	/** Where the lyrics came from: looked up on LRCLIB, or transcribed by Whisper on the server. */
@@ -101,13 +106,16 @@ export async function runPipeline(
 	});
 	done("separate");
 
-	// Lyrics and MP3 encoding run at the same time: one in the ML worker, one in FFmpeg's.
+	const vocalsMono = toMono(stems.vocals);
+
+	// Lyrics, notes and MP3 encoding run at the same time: lyrics and notes in the
+	// ML worker or on the server, encoding in FFmpeg's worker.
 	const lyrics = (async (): Promise<Pick<PipelineResult, "lrc" | "lyricsSource">> => {
 		const found = await lookup;
 		if (found) {
 			skip("transcribe");
-			const offset = findLyricsOffset(found.lrc, toMono(stems.vocals), stems.vocals.sampleRate, found.duration);
-			return { lrc: shiftLrc(found.lrc, offset), lyricsSource: "lrclib" };
+			const lrc = alignLyrics(found.lrc, vocalsMono, stems.vocals.sampleRate, found.duration);
+			return { lrc, lyricsSource: "lrclib" };
 		}
 
 		// Whisper can't report progress, only that it's working.
@@ -115,6 +123,14 @@ export async function runPipeline(
 		const lrc = await transcribeLyrics(await toWhisperInput(stems.vocals), WHISPER_SAMPLE_RATE);
 		done("transcribe");
 		return { lrc, lyricsSource: "whisper" };
+	})();
+
+	const notes = (async () => {
+		reporter("notes")(null);
+		// A copy, since the worker takes ownership of it and the lyrics step still needs the original.
+		const result = await extractNotesInWorker(vocalsMono.slice(), stems.vocals.sampleRate);
+		done("notes", `${result.length} notes`);
+		return result;
 	})();
 
 	const encode = (async () => {
@@ -125,6 +141,6 @@ export async function runPipeline(
 		return { bgm, vocals };
 	})();
 
-	const [{ lrc, lyricsSource }, { bgm, vocals }] = await Promise.all([lyrics, encode]);
-	return { bgm, vocals, lrc, lyricsSource };
+	const [{ lrc, lyricsSource }, { bgm, vocals }, notesResult] = await Promise.all([lyrics, encode, notes]);
+	return { bgm, vocals, notes: notesResult, lrc, lyricsSource };
 }

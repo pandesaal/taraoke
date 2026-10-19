@@ -5,14 +5,15 @@ import { frequencyToNote, type PitchReading } from "./notes";
 // information above that, and it keeps the cost low enough for every frame.
 const TARGET_SAMPLE_RATE = 24000;
 // pitchfinder's YIN rounds its input down to the previous power of two and then
-// only searches periods up to half of that. One sample over 2048 keeps the full
-// 2048 window, so the longest detectable period is ~1024 samples (~23 Hz at
-// 24 kHz). Passing exactly 2048 would halve it to ~47 Hz.
-const YIN_INPUT_LENGTH = 2049;
+// only searches periods up to half of that. One sample over 1024 keeps the full
+// 1024 window (~43 ms), so the longest detectable period is ~512 samples (~47 Hz
+// at 24 kHz): below any singer's range, while keeping the reading close to live.
+// Passing exactly 1024 would halve it to ~94 Hz.
+const YIN_INPUT_LENGTH = 1025;
 // Below this RMS level the input is treated as silence.
 export const SILENCE_THRESHOLD = 0.01;
-// Lowest bass singers reach ~E1 (41 Hz); highest sopranos ~C6 (1047 Hz).
-const MIN_FREQ = 40;
+// Bass singers rarely go below ~E2 (82 Hz) in pop songs; highest sopranos ~C6 (1047 Hz).
+const MIN_FREQ = 50;
 const MAX_FREQ = 1600;
 
 /** Called every animation frame. `reading` is null during silence or when no pitch is found. */
@@ -20,7 +21,18 @@ export type PitchListener = (reading: PitchReading | null, volume: number) => vo
 
 export interface PitchDetector {
 	stop(): void;
+	/**
+	 * How long after it is sung a sound shows up in a reading: the mic's input
+	 * latency plus half the analysis window. Estimated from what the browser reports.
+	 */
+	readonly inputLatencyMs: number;
+	/** How long after the browser plays audio it comes out of the speakers, as reported. */
+	readonly outputLatencyMs: number;
 }
+
+// Used when the browser doesn't report a latency.
+const DEFAULT_INPUT_LATENCY_S = 0.02;
+const DEFAULT_OUTPUT_LATENCY_S = 0.05;
 
 function rms(buffer: Float32Array) {
 	let sum = 0;
@@ -84,7 +96,13 @@ export async function startPitchDetector(onReading: PitchListener): Promise<Pitc
 	};
 	tick();
 
+	const trackLatency = (stream.getAudioTracks()[0]?.getSettings() as { latency?: number } | undefined)?.latency;
+	const inputLatencyS = (trackLatency || DEFAULT_INPUT_LATENCY_S) + rawLength / context.sampleRate / 2;
+	const outputLatencyS = (context.outputLatency || DEFAULT_OUTPUT_LATENCY_S) + context.baseLatency;
+
 	return {
+		inputLatencyMs: inputLatencyS * 1000,
+		outputLatencyMs: outputLatencyS * 1000,
 		stop() {
 			cancelAnimationFrame(frame);
 			stream.getTracks().forEach((track) => track.stop());

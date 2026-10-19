@@ -1,12 +1,18 @@
 import { useMemo } from "react";
 import Lyric, { type Line } from "lrc-file-parser";
+import { snapLinesToNotes } from "../scoring/lyricNotes";
+import type { Note } from "../scoring/referenceNotes";
 
 // lrc-file-parser is only used to parse. Its built-in player runs on its own
 // timer, so the current line is instead derived from the song clock to stay in
 // sync with the backing track.
-export function useLyrics(lrc: string): Line[] {
+/** Parsed lyrics. With the song's notes, lines start exactly when their singing does. */
+export function useLyrics(lrc: string, notes?: Note[]): Line[] {
 	// Blank lines are kept: they clear the screen during instrumental breaks.
-	return useMemo(() => new Lyric({ lyric: lrc, isRemoveBlankLine: false }).lines, [lrc]);
+	return useMemo(() => {
+		const lines = new Lyric({ lyric: lrc, isRemoveBlankLine: false }).lines;
+		return notes ? snapLinesToNotes(lines, notes) : lines;
+	}, [lrc, notes]);
 }
 
 /** Index of the line being sung at `timeMs`, or -1 before the first line. */

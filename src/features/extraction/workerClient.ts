@@ -1,3 +1,4 @@
+import type { Note } from "../scoring/referenceNotes";
 import type { Stems } from "./separateVocals";
 import type { WorkerPhase, WorkerRequest, WorkerResponse } from "./pipeline.worker";
 import type { ProgressCallback, StereoAudio } from "./types";
@@ -43,4 +44,9 @@ export function separateInWorker(audio: StereoAudio, callbacks: PhaseCallbacks) 
 		[audio.left.buffer, audio.right.buffer],
 		callbacks,
 	);
+}
+
+/** Finds the notes sung in a vocal track. Transfers `samples` to the worker. */
+export function extractNotesInWorker(samples: Float32Array, sampleRate: number) {
+	return send<Note[]>({ id: nextId++, type: "notes", samples, sampleRate }, [samples.buffer], {});
 }

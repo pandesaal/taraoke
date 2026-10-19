@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Loader2, Play, Save, Trash2, Upload } from "lucide-react";
+import { Check, Loader2, Play, RefreshCw, Save, Trash2, Upload } from "lucide-react";
 import BackButton from "../../components/BackButton";
 import { deleteSong, listSongs, saveSong, toPlayableSong, type StoredSong } from "../../songs/library";
 import type { Song } from "../../songs/song";
 import { KaraokeStage } from "../stage/KaraokeStage";
+import { NOTES_VERSION } from "../scoring/referenceNotes";
+import { ensureNotes, resyncLyrics } from "./savedSongs";
 import { PIPELINE_STEPS, runPipeline, type StepId, type StepUpdate } from "./runPipeline";
 
 type StepState = Partial<Record<StepId, StepUpdate>>;
@@ -61,7 +63,28 @@ function LyricsEditor({
 	onPlay: (lrc: string) => void;
 }) {
 	const [lrc, setLrc] = useState(song.lrc);
+	const [resyncing, setResyncing] = useState(false);
+	const [resyncMessage, setResyncMessage] = useState<string | null>(null);
 	const changed = lrc !== song.lrc;
+
+	// Fills the editor with freshly aligned lyrics, to review before saving.
+	const resync = async () => {
+		setResyncing(true);
+		setResyncMessage(null);
+		try {
+			const aligned = await resyncLyrics(song);
+			if (aligned) {
+				setLrc(aligned);
+				setResyncMessage("Re-synced. Check the timing with Play, then save.");
+			} else {
+				setResyncMessage("This song isn't on LRCLIB, so it can't be re-synced.");
+			}
+		} catch (err) {
+			setResyncMessage(`Couldn't re-sync: ${err instanceof Error ? err.message : String(err)}`);
+		} finally {
+			setResyncing(false);
+		}
+	};
 
 	return (
 		<section className="flex flex-col gap-3 rounded-2xl border border-white/10 p-6">
@@ -71,7 +94,7 @@ function LyricsEditor({
 				</h2>
 				<p className="mt-1 text-sm text-white/60">
 					{song.lyricsSource === "lrclib"
-						? "Lyrics are from LRCLIB, shifted to match your video. Check that the timing lines up."
+						? "Lyrics are from LRCLIB, timed for the studio track and aligned line by line to your video. Check that the timing lines up."
 						: "Lyrics were transcribed from the vocals and will have mistakes."}{" "}
 					Each line is <code>[mm:ss.xx] text</code>; a line with only a time clears the screen.
 				</p>
@@ -100,7 +123,19 @@ function LyricsEditor({
 					<Play size={18} />
 					Play
 				</button>
+				{song.lyricsSource === "lrclib" && (
+					<button
+						type="button"
+						onClick={() => void resync()}
+						disabled={resyncing}
+						className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/30 px-5 py-2 hover:border-white disabled:cursor-wait disabled:opacity-60"
+					>
+						<RefreshCw size={18} className={resyncing ? "animate-spin" : undefined} />
+						{resyncing ? "Re-syncing…" : "Re-sync lyrics"}
+					</button>
+				)}
 			</div>
+			{resyncMessage && <p className="text-sm text-white/60">{resyncMessage}</p>}
 		</section>
 	);
 }
@@ -116,6 +151,7 @@ export function UploadPage() {
 	const [library, setLibrary] = useState<StoredSong[]>([]);
 	const [reviewing, setReviewing] = useState<StoredSong | null>(null);
 	const [playing, setPlaying] = useState<{ song: Song; release: () => void } | null>(null);
+	const [preparing, setPreparing] = useState<string | null>(null);
 
 	const refreshLibrary = useCallback(() => {
 		listSongs().then(setLibrary, (err) => setError(`Couldn't load saved songs: ${err}`));
@@ -140,6 +176,7 @@ export function UploadPage() {
 				createdAt: Date.now(),
 				video: file,
 				...result,
+				notesVersion: NOTES_VERSION,
 			};
 			await saveSong(stored);
 			refreshLibrary();
@@ -161,7 +198,23 @@ export function UploadPage() {
 		refreshLibrary();
 	};
 
-	const play = (song: StoredSong, lrc = song.lrc) => setPlaying(toPlayableSong({ ...song, lrc }));
+	const play = async (song: StoredSong, lrc = song.lrc) => {
+		let ready = song;
+		if (song.notesVersion !== NOTES_VERSION) {
+			setPreparing(song.id);
+			try {
+				ready = await ensureNotes(song);
+				refreshLibrary();
+				if (reviewing?.id === song.id) setReviewing(ready);
+			} catch (err) {
+				// Still playable, just without a score.
+				console.error("Couldn't find the song's notes:", err);
+			} finally {
+				setPreparing(null);
+			}
+		}
+		setPlaying(toPlayableSong({ ...ready, lrc }));
+	};
 
 	const remove = async (song: StoredSong) => {
 		if (!confirm(`Delete "${song.title}"?`)) return;
@@ -262,7 +315,7 @@ export function UploadPage() {
 						key={reviewing.id}
 						song={reviewing}
 						onSave={(lrc) => void saveLyrics(reviewing, lrc)}
-						onPlay={(lrc) => play(reviewing, lrc)}
+						onPlay={(lrc) => void play(reviewing, lrc)}
 					/>
 				)}
 
@@ -289,11 +342,13 @@ export function UploadPage() {
 									</button>
 									<button
 										type="button"
-										onClick={() => play(song)}
+										onClick={() => void play(song)}
+										disabled={preparing !== null}
 										aria-label={`Play ${song.title}`}
-										className="cursor-pointer rounded-full bg-white p-2 text-black hover:bg-white/90"
+										title={preparing === song.id ? "Finding notes for scoring…" : undefined}
+										className="cursor-pointer rounded-full bg-white p-2 text-black hover:bg-white/90 disabled:cursor-wait disabled:opacity-60"
 									>
-										<Play size={16} />
+										{preparing === song.id ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
 									</button>
 									<button
 										type="button"

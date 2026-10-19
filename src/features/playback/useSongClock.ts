@@ -2,8 +2,8 @@ import { useCallback, useRef, useState } from "react";
 
 /**
  * Song playback time that lyrics, the background video and pitch frames all
- * follow. Placeholder until the backing track exists: then the BGM player's
- * current time (see bgmPlayer.ts) should become the clock instead.
+ * follow. Runs on its own timer, and is kept on the backing track with `sync()`
+ * while one plays.
  */
 export function useSongClock() {
 	const [playing, setPlaying] = useState(false);
@@ -30,11 +30,18 @@ export function useSongClock() {
 		setPlaying(false);
 	}, [getTimeMs]);
 
+	/** Moves the clock to `timeMs` without stopping it, e.g. to follow the music. */
+	const sync = useCallback((timeMs: number) => {
+		const s = state.current;
+		s.offsetMs = timeMs;
+		s.startedAt = performance.now();
+	}, []);
+
 	/** Stops and rewinds to the start of the song. */
 	const reset = useCallback(() => {
 		state.current = { startedAt: 0, offsetMs: 0, playing: false };
 		setPlaying(false);
 	}, []);
 
-	return { playing, getTimeMs, play, pause, reset };
+	return { playing, getTimeMs, play, pause, sync, reset };
 }

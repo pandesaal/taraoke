@@ -1,3 +1,4 @@
+import type { Note } from "../features/scoring/referenceNotes";
 import placeholderLrc from "./placeholder.lrc?raw";
 
 export interface Song {
@@ -10,6 +11,8 @@ export interface Song {
 	bgmSrc?: string;
 	/** Time-synced lyrics in LRC format ([mm:ss.xx] text). */
 	lrc: string;
+	/** Notes of the original vocals, for scoring. Without them the song isn't scored. */
+	notes?: Note[];
 }
 
 // Stand-in until real songs are uploaded by the project admins.

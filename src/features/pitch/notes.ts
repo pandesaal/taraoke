@@ -7,8 +7,17 @@ export interface PitchReading {
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 
+/** MIDI note number, with a fractional part for pitches between notes (A4 = 69). */
+export function frequencyToMidi(frequency: number): number {
+  return 69 + 12 * Math.log2(frequency / 440)
+}
+
+export function midiToFrequency(midi: number): number {
+  return 440 * 2 ** ((midi - 69) / 12)
+}
+
 export function frequencyToNote(frequency: number): PitchReading {
-  const midi = 69 + 12 * Math.log2(frequency / 440)
+  const midi = frequencyToMidi(frequency)
   const rounded = Math.round(midi)
   return {
     frequency,

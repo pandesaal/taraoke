@@ -101,18 +101,39 @@ export async function findSyncedLyrics(title: string, artist: string, duration: 
 }
 
 // --- Aligning the studio timings to the uploaded video ---
+//
+// LRCLIB timings belong to the studio track. A music video often differs by more
+// than a constant offset: an intro, a skit or pause in the middle, a cut or
+// extended section, a long outro. So each line is moved to where the singing
+// starts in the video's vocals, with the offset allowed to change between lines
+// (where an edit happened) but penalised, so it only does when the vocals
+// clearly say so.
 
 const FRAME_SECONDS = 0.1;
-const OFFSET_STEP_FRAMES = 1;
-const MIN_OFFSET_SECONDS = -5;
+// Search range for the offset, relative to the extra length of the video.
+const MIN_OFFSET_SECONDS = -10;
+const EXTRA_OFFSET_SECONDS = 30;
+// LRC timestamps are a little loose; the offset can drift by up to this much per
+// line for a small cost...
+const DRIFT_FRAMES = 5;
+const DRIFT_COST = 0.04;
+// ...while a bigger jump (an edit in the video) costs about two lines' worth of evidence.
+const JUMP_COST = 1.5;
+// How much of a line is checked for singing.
+const MAX_LINE_CHECK_FRAMES = 40;
 
-function parseLineStarts(lrc: string): number[] {
-	const starts: number[] = [];
+interface LrcEntry {
+	time: number;
+	text: string;
+}
+
+function parseLrc(lrc: string): LrcEntry[] {
+	const entries: LrcEntry[] = [];
 	for (const line of lrc.split("\n")) {
-		const match = line.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
-		if (match && match[3].trim()) starts.push(Number(match[1]) * 60 + Number(match[2]));
+		const match = line.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/);
+		if (match) entries.push({ time: Number(match[1]) * 60 + Number(match[2]), text: match[3].trim() });
 	}
-	return starts;
+	return entries.sort((a, b) => a.time - b.time);
 }
 
 /** 1 where the vocal stem has singing, 0 elsewhere, at 10 frames per second. */
@@ -135,44 +156,98 @@ function vocalActivity(vocals: Float32Array, sampleRate: number): Uint8Array {
 }
 
 /**
- * Finds how many seconds to shift the lyrics so each line starts when the
- * singing does: lines should start where the vocals turn on after a pause.
+ * Moves the studio-timed lyrics to match the video's vocals, line by line.
+ * `trackDuration` is the studio track's length in seconds.
  */
-export function findLyricsOffset(lrc: string, vocals: Float32Array, sampleRate: number, trackDuration: number): number {
-	const starts = parseLineStarts(lrc).map((s) => Math.round(s / FRAME_SECONDS));
+export function alignLyrics(lrc: string, vocals: Float32Array, sampleRate: number, trackDuration: number): string {
+	const entries = parseLrc(lrc);
+	const sung = entries.filter((entry) => entry.text);
 	const activity = vocalActivity(vocals, sampleRate);
-	if (starts.length < 3 || activity.length === 0) return 0;
+	if (sung.length < 3 || activity.length === 0) return formatLrc(entries);
 
-	const videoDuration = activity.length * FRAME_SECONDS;
-	const maxOffset = Math.max(0, videoDuration - trackDuration) + 5;
-	const at = (frame: number) => activity[frame] ?? 0;
-	const score = (offset: number) => {
-		let total = 0;
-		for (const start of starts) {
-			const s = start + offset;
-			let after = 0;
-			let before = 0;
-			for (let i = 0; i < 10; i++) after += at(s + i); // first second of the line
-			for (let i = 1; i <= 5; i++) before += at(s - i); // half second before it
-			total += after / 10 - before / 5;
-		}
-		return total / starts.length;
+	const prefix = new Uint32Array(activity.length + 1);
+	activity.forEach((active, i) => (prefix[i + 1] = prefix[i] + active));
+	/** Fraction of frames from `from` (inclusive) to `to` (exclusive) with singing. */
+	const activeIn = (from: number, to: number) => {
+		const a = Math.min(Math.max(from, 0), activity.length);
+		const b = Math.min(Math.max(to, 0), activity.length);
+		return to > from ? (prefix[b] - prefix[a]) / (to - from) : 0;
 	};
 
-	const zero = score(0);
-	let best = 0;
-	let bestScore = zero;
-	const from = Math.round(MIN_OFFSET_SECONDS / FRAME_SECONDS);
-	const to = Math.round(maxOffset / FRAME_SECONDS);
-	for (let offset = from; offset <= to; offset += OFFSET_STEP_FRAMES) {
-		const value = score(offset);
-		if (value > bestScore) {
-			bestScore = value;
-			best = offset;
+	const starts = sung.map((entry) => Math.round(entry.time / FRAME_SECONDS));
+	const checkLengths = starts.map((start, i) =>
+		Math.max(5, Math.min(MAX_LINE_CHECK_FRAMES, (starts[i + 1] ?? start + MAX_LINE_CHECK_FRAMES) - start - 2)),
+	);
+	// How well line `i` fits at `offset`: the singing should start with the line
+	// (silent just before, active just after) and carry on through it.
+	const fit = (i: number, offset: number) => {
+		const s = starts[i] + offset;
+		const onset = activeIn(s, s + 10) - activeIn(s - 5, s);
+		return onset + activeIn(s, s + checkLengths[i]);
+	};
+
+	const videoDuration = activity.length * FRAME_SECONDS;
+	const minOffset = Math.round(MIN_OFFSET_SECONDS / FRAME_SECONDS);
+	const maxOffset = Math.round((Math.max(0, videoDuration - trackDuration) + EXTRA_OFFSET_SECONDS) / FRAME_SECONDS);
+	const states = maxOffset - minOffset + 1;
+
+	// Viterbi: best total fit for each offset of the current line, and where it came from.
+	let previous = new Float64Array(states);
+	for (let o = 0; o < states; o++) previous[o] = fit(0, o + minOffset);
+	const from: Int32Array[] = [];
+	for (let i = 1; i < sung.length; i++) {
+		let bestAny = 0;
+		for (let o = 1; o < states; o++) if (previous[o] > previous[bestAny]) bestAny = o;
+		const current = new Float64Array(states);
+		const back = new Int32Array(states);
+		for (let o = 0; o < states; o++) {
+			let best = bestAny;
+			let bestValue = previous[bestAny] - JUMP_COST;
+			for (let d = -DRIFT_FRAMES; d <= DRIFT_FRAMES; d++) {
+				const p = o + d;
+				if (p < 0 || p >= states) continue;
+				const value = previous[p] - DRIFT_COST * Math.abs(d);
+				if (value > bestValue) {
+					bestValue = value;
+					best = p;
+				}
+			}
+			current[o] = bestValue + fit(i, o + minOffset);
+			back[o] = best;
 		}
+		from.push(back);
+		previous = current;
 	}
-	// Only move the lyrics when the evidence is clearly better than not moving them.
-	return bestScore - zero > 0.1 ? best * FRAME_SECONDS : 0;
+
+	let state = 0;
+	for (let o = 1; o < states; o++) if (previous[o] > previous[state]) state = o;
+	const offsets = new Array<number>(sung.length);
+	for (let i = sung.length - 1; i >= 0; i--) {
+		offsets[i] = state + minOffset;
+		if (i > 0) state = from[i - 1][state];
+	}
+
+	// Only move the lyrics when the vocals clearly fit better than the studio timings.
+	let unshifted = 0;
+	let aligned = 0;
+	sung.forEach((_, i) => {
+		unshifted += fit(i, 0);
+		aligned += fit(i, offsets[i]);
+	});
+	if (aligned - unshifted < 0.1 * sung.length) return formatLrc(entries);
+
+	// Blank lines (which clear the screen) move with the line before them.
+	const shifted: LrcEntry[] = [];
+	let line = -1;
+	for (const entry of entries) {
+		if (entry.text) line++;
+		const offset = offsets[Math.max(line, 0)] * FRAME_SECONDS;
+		const time = entry.time + offset;
+		// Lines of a section the video cut out end up behind the previous line; drop them.
+		if (time < 0 || (shifted.length > 0 && time <= shifted[shifted.length - 1].time)) continue;
+		shifted.push({ time, text: entry.text });
+	}
+	return formatLrc(shifted);
 }
 
 function formatTime(seconds: number) {
@@ -181,16 +256,6 @@ function formatTime(seconds: number) {
 	return `${String(minutes).padStart(2, "0")}:${rest.toFixed(2).padStart(5, "0")}`;
 }
 
-/** Shifts every timestamp in an LRC file, dropping lines that would start before 0. */
-export function shiftLrc(lrc: string, seconds: number): string {
-	if (seconds === 0) return lrc.trim() + "\n";
-	const lines: string[] = [];
-	for (const line of lrc.split("\n")) {
-		const match = line.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/);
-		if (!match) continue;
-		const time = Number(match[1]) * 60 + Number(match[2]) + seconds;
-		if (time < 0) continue;
-		lines.push(`[${formatTime(time)}]${match[3]}`);
-	}
-	return lines.join("\n") + "\n";
+function formatLrc(entries: LrcEntry[]): string {
+	return entries.map((entry) => `[${formatTime(entry.time)}]${entry.text}`).join("\n") + "\n";
 }
