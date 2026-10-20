@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { AudioLines, BookOpen, ListPlus, Menu, Mic, X } from "lucide-react";
+import { AudioLines, BookOpen, ListPlus, Menu, X } from "lucide-react";
 import { Link, NavLink } from "react-router";
 import logo from "../assets/logo.png";
 
 const LINKS = [
-	{ href: "/", label: "Sing", icon: Mic },
-	{ href: "/songbook", label: "Songbook", icon: BookOpen },
+	{ href: "/", label: "Songbook", icon: BookOpen },
 	{ href: "/upload", label: "Add a song", icon: ListPlus },
 	{ href: "/pitch", label: "Pitch check", icon: AudioLines },
 ];

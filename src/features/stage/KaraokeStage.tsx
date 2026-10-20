@@ -14,7 +14,6 @@ import { createLatencyEstimator } from "../scoring/latency";
 import { createPitchTrail } from "../scoring/pitchTrail";
 import { ScoreScreen } from "../scoring/ScoreScreen";
 import { createScorer, type PitchFrame, type ScoreResult } from "../scoring/score";
-import { AppHeader } from "../../components/AppHeader";
 import BackButton from "../../components/BackButton";
 import { overlayIconButton, primaryButton } from "../../components/styles";
 import logo from "../../assets/logo.png";
@@ -34,11 +33,8 @@ interface KaraokeStageProps {
 	song: Song;
 	/** Receives the singer's pitch every frame while the song plays, e.g. for scoring. */
 	onPitchFrame?: (frame: PitchFrame) => void;
-	/**
-	 * Called by the back button. Without it, the back button stops the song and
-	 * returns to the start screen.
-	 */
-	onExit?: () => void;
+	/** Called by the back button and the score screen's Back, to leave the stage. */
+	onExit: () => void;
 }
 
 export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) {
@@ -180,11 +176,6 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		setFinished(null);
 	};
 
-	const backToStart = () => {
-		rewind();
-		mic.stop();
-		setStarted(false);
-	};
 
 	const start = () => {
 		setStarted(true);
@@ -199,7 +190,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	};
 
 	return (
-		<div className="fixed inset-0 overflow-hidden bg-ink-900">
+		<div className="fixed inset-0 z-40 overflow-hidden bg-ink-900">
 			{song.bgmSrc && <audio ref={bgmRef} src={song.bgmSrc} preload="auto" />}
 			{song.videoSrc && (
 				<video
@@ -240,12 +231,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 				</div>
 			)}
 
-			{onExit ? (
-				<BackButton pause={pause} onExit={onExit} />
-			) : (
-				// The start screen has nowhere to go back to, so only show it once the song has started.
-				started && <BackButton onExit={backToStart} />
-			)}
+			<BackButton pause={pause} onExit={onExit} />
 
 			{(mic.status === "denied" || mic.status === "error") && (
 				<div className="absolute top-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink/80 px-4 py-2 text-sm font-medium text-pink backdrop-blur">
@@ -265,7 +251,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 					title={song.title}
 					result={finished.result}
 					onReplay={replay}
-					onExit={onExit ?? backToStart}
+					onExit={onExit}
 				/>
 			)}
 
@@ -279,8 +265,6 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 				</button>
 			) : (
 				<div className="absolute inset-0 flex flex-col bg-ink/85 backdrop-blur-sm">
-					{/* The default song's start screen is the home page, so it gets the site navigation. */}
-					{!onExit && <AppHeader />}
 					<div className="flex flex-1 flex-col items-center justify-center gap-8 px-6 py-12 text-center">
 						<img
 							src={logo}

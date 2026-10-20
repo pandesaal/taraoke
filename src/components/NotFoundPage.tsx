@@ -1,4 +1,4 @@
-import { BookOpen, Mic } from "lucide-react";
+import { BookOpen, ListPlus } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { primaryButton, secondaryButton } from "./styles";
 
@@ -18,12 +18,12 @@ export function NotFoundPage() {
 			</div>
 			<div className="flex flex-wrap justify-center gap-3">
 				<Link to="/" className={`${primaryButton} px-7 py-3`}>
-					<Mic size={18} />
-					Start singing
-				</Link>
-				<Link to="/songbook" className={`${secondaryButton} px-7 py-3`}>
 					<BookOpen size={18} />
-					Browse the songbook
+					Go to the songbook
+				</Link>
+				<Link to="/upload" className={`${secondaryButton} px-7 py-3`}>
+					<ListPlus size={18} />
+					Add a song
 				</Link>
 			</div>
 		</main>

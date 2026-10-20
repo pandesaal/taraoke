@@ -1,6 +1,4 @@
 import type { Note } from "../features/scoring/referenceNotes";
-import { backgroundFor } from "./backgrounds";
-import placeholderLrc from "./placeholder.lrc?raw";
 
 export interface Song {
 	id: string;
@@ -20,13 +18,3 @@ export interface Song {
 	/** Notes of the original vocals, for scoring. Without them the song isn't scored. */
 	notes?: Note[];
 }
-
-// Stand-in until real songs are uploaded by the project admins.
-export const placeholderSong: Song = {
-	id: "placeholder",
-	title: "Placeholder Song",
-	artist: "Tara-oke",
-	videoSrc: backgroundFor("placeholder"),
-	videoLoops: true,
-	lrc: placeholderLrc,
-};
