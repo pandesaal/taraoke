@@ -1,10 +1,10 @@
 // Runs the heavy ML steps off the main thread so the page stays responsive.
 import { extractNotes } from "../scoring/referenceNotes";
-import { separateVocals } from "./separateVocals";
+import { separateVocals, type DevicePreference } from "./separateVocals";
 import type { StereoAudio } from "./types";
 
 export type WorkerRequest =
-	| { id: number; type: "separate"; audio: StereoAudio }
+	| { id: number; type: "separate"; audio: StereoAudio; device?: DevicePreference }
 	| { id: number; type: "notes"; samples: Float32Array; sampleRate: number };
 
 export type WorkerPhase = "download" | "run";
@@ -30,6 +30,7 @@ self.onmessage = async ({ data: request }: MessageEvent<WorkerRequest>) => {
 		const stems = await separateVocals(request.audio, {
 			onDownload: progress("download"),
 			onProgress: progress("run"),
+			device: request.device,
 		});
 		post({ id, type: "done", result: stems }, [
 			stems.vocals.left.buffer,

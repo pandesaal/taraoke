@@ -1,10 +1,43 @@
 @import "tailwindcss";
 
+@font-face{
+    font-family: "Cubao Wide";
+    src: url("src/assets/fonts/cubao-wide-narrow.otf") format("truetype");
+}
+
+@font-face{
+    font-family: "Cubao Narrow";
+    src: url("src/assets/fonts/cubao-free-narrow.otf") format("truetype");
+}
+
+@font-face{
+    font-family: "Cubao Regular";
+    src: url("src/assets/fonts/cubao-free-regular.otf") format("truetype");
+}
+
 @theme {
-	--font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
+	/* Body text is condensed, headings are chunky and rounded, as in the Figma designs. */
+	--font-sans: "Roboto Condensed", system-ui, "Segoe UI", Roboto, sans-serif;
+	--font-display: "Cubao Regular", "Roboto Condensed", system-ui, sans-serif;
 	--font-mono: ui-monospace, Consolas, monospace;
 
+	/* Charcoal surfaces, from darkest to lightest. */
+	--color-ink-950: #1f1f1f;
+	--color-ink-900: #262626;
+	--color-ink: #2f2f2f;
+	--color-ink-700: #3a3a3a;
+	--color-ink-600: #474747;
+
+	/* Brand colours. Orange runs into pink in the gradient; magenta is for actions. */
+	--color-magenta: #fe27d6;
+	--color-magenta-light: #ff5ee1;
+	--color-orange: #f67a2b;
+	--color-pink: #fe2e9f;
+	--color-sunny: #ecf508;
+	--color-flame: #ff4101;
+
 	--animate-lyric-in: lyric-in 200ms ease-out;
+	--animate-pop-in: pop-in 500ms cubic-bezier(0.2, 1.4, 0.4, 1);
 
 	@keyframes lyric-in {
 		from {
@@ -12,10 +45,49 @@
 			transform: translateY(0.5rem);
 		}
 	}
+
+	@keyframes pop-in {
+		from {
+			opacity: 0;
+			transform: scale(0.85);
+		}
+	}
+}
+
+/* The orange-to-pink gradient used for highlights (the mic button, banners, the big score). */
+@utility bg-brand {
+	background-image: linear-gradient(135deg, var(--color-orange), var(--color-pink));
+}
+
+@utility text-brand {
+	background-image: linear-gradient(135deg, var(--color-orange), var(--color-pink));
+	background-clip: text;
+	color: transparent;
 }
 
 @layer base {
 	body {
-		@apply bg-black font-sans text-white antialiased;
+		@apply bg-ink font-sans text-white antialiased;
 	}
+
+	h1,
+	h2,
+	h3 {
+		@apply font-display font-normal tracking-wide;
+	}
+
+	::selection {
+		@apply bg-magenta text-white;
+	}
+}
+
+/*
+ * Karaoke wipe, one word at a time (see lyrics/lyricWipe.ts): the sung part of a
+ * word (up to --sung) is filled with --word-color, the rest stays white. Wiping
+ * word by word keeps the fill in reading order when a lyric wraps onto two lines.
+ */
+@utility lyric-word {
+	background-image: linear-gradient(90deg, var(--word-color) var(--sung, 0%), white var(--sung, 0%));
+	background-clip: text;
+	color: transparent;
 }

@@ -1,20 +1,21 @@
-import { YIN } from "pitchfinder";
 import { frequencyToNote, type PitchReading } from "./notes";
+import { createYin } from "./yin";
 
 // YIN runs on audio downsampled to ~24 kHz. Voices carry no useful pitch
 // information above that, and it keeps the cost low enough for every frame.
 const TARGET_SAMPLE_RATE = 24000;
-// pitchfinder's YIN rounds its input down to the previous power of two and then
-// only searches periods up to half of that. One sample over 1024 keeps the full
-// 1024 window (~43 ms), so the longest detectable period is ~512 samples (~47 Hz
-// at 24 kHz): below any singer's range, while keeping the reading close to live.
-// Passing exactly 1024 would halve it to ~94 Hz.
-const YIN_INPUT_LENGTH = 1025;
+// ~43 ms windows: two periods of the lowest note (MIN_FREQ), while keeping the
+// reading close to live.
+const WINDOW_LENGTH = 1024;
 // Below this RMS level the input is treated as silence.
 export const SILENCE_THRESHOLD = 0.01;
 // Bass singers rarely go below ~E2 (82 Hz) in pop songs; highest sopranos ~C6 (1047 Hz).
-const MIN_FREQ = 50;
-const MAX_FREQ = 1600;
+const MIN_FREQ = 60;
+const MAX_FREQ = 1200;
+// The mic is band-limited to the singing range before detection: rumble below
+// and hiss above (a maxed-out mic gain with no auto gain is noisy) only confuse it.
+const HIGH_PASS_HZ = 70;
+const LOW_PASS_HZ = 1000;
 
 /** Called every animation frame. `reading` is null during silence or when no pitch is found. */
 export type PitchListener = (reading: PitchReading | null, volume: number) => void;
@@ -64,19 +65,24 @@ export async function startPitchDetector(onReading: PitchListener): Promise<Pitc
 		},
 	});
 	const context = new AudioContext();
+	// Created after the permission prompt, by which time the click that started it
+	// may no longer count as a user gesture. A suspended context hears only silence.
+	if (context.state === "suspended") await context.resume();
 	const factor = Math.max(1, Math.round(context.sampleRate / TARGET_SAMPLE_RATE));
-	const rawLength = YIN_INPUT_LENGTH * factor;
+	const rawLength = WINDOW_LENGTH * factor;
 
+	const highPass = new BiquadFilterNode(context, { type: "highpass", frequency: HIGH_PASS_HZ });
+	const lowPass = new BiquadFilterNode(context, { type: "lowpass", frequency: LOW_PASS_HZ });
 	const analyser = context.createAnalyser();
 	analyser.fftSize = 2 ** Math.ceil(Math.log2(rawLength));
-	context.createMediaStreamSource(stream).connect(analyser);
+	context.createMediaStreamSource(stream).connect(highPass).connect(lowPass).connect(analyser);
 
-	const detect = YIN({ sampleRate: context.sampleRate / factor });
+	const detect = createYin(WINDOW_LENGTH, { sampleRate: context.sampleRate / factor, minFreq: MIN_FREQ, maxFreq: MAX_FREQ });
 	const buffer = new Float32Array(analyser.fftSize);
 	// The analyser buffer is ordered oldest to newest; only analyse the newest
 	// samples so the reading isn't lagging behind the singer.
 	const recent = buffer.subarray(buffer.length - rawLength);
-	const downsampled = new Float32Array(YIN_INPUT_LENGTH);
+	const downsampled = new Float32Array(WINDOW_LENGTH);
 
 	let frame = 0;
 	const tick = () => {
@@ -87,9 +93,7 @@ export async function startPitchDetector(onReading: PitchListener): Promise<Pitc
 		if (volume > SILENCE_THRESHOLD) {
 			downsample(recent, factor, downsampled);
 			const frequency = detect(downsampled);
-			if (frequency && frequency >= MIN_FREQ && frequency <= MAX_FREQ) {
-				reading = frequencyToNote(frequency);
-			}
+			if (frequency) reading = frequencyToNote(frequency);
 		}
 		onReading(reading, volume);
 		frame = requestAnimationFrame(tick);

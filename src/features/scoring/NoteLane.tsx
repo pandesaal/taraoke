@@ -18,6 +18,14 @@ const BALL_HOLD_MS = 300;
 // Fraction of the remaining distance the ball moves each animation frame.
 const BALL_EASING = 0.35;
 
+// Brand colours (see index.css), as canvas can't read CSS variables cheaply.
+const UPCOMING_NOTE = "rgb(255 255 255 / 0.85)";
+const MISSED_NOTE = "rgb(255 255 255 / 0.22)";
+const HIT_NOTE = (strength: number) => `rgb(254 39 214 / ${strength})`; // magenta
+const PITCH_LINE = "rgb(236 245 8 / 0.9)"; // sunny
+const IN_TUNE = "rgb(236 245 8)"; // sunny
+const OFF_TUNE = "rgb(246 122 43)"; // orange
+
 interface NoteLaneProps {
 	notes: Note[];
 	scorer: Scorer;
@@ -89,13 +97,14 @@ export function NoteLane({ notes, scorer, getTimeMs, trail }: NoteLaneProps) {
 				const left = x(note.startMs);
 				const barWidth = Math.max(2, (note.endMs - note.startMs) * pxPerMs);
 				const top = y(note.midi) - barHeight / 2;
-				context.fillStyle = "rgb(255 255 255 / 0.18)";
+				// White bars to sing, dimmed once they've passed, filling magenta as they're hit.
+				const progress = scorer.noteProgress(i);
+				context.fillStyle = note.endMs < now && progress === 0 ? MISSED_NOTE : UPCOMING_NOTE;
 				context.beginPath();
 				context.roundRect(left, top, barWidth, barHeight, barHeight / 2);
 				context.fill();
-				const progress = scorer.noteProgress(i);
 				if (progress > 0) {
-					context.fillStyle = `rgb(250 204 21 / ${0.35 + 0.65 * progress})`;
+					context.fillStyle = HIT_NOTE(0.45 + 0.55 * progress);
 					context.beginPath();
 					context.roundRect(left, top, barWidth, barHeight, barHeight / 2);
 					context.fill();
@@ -103,7 +112,7 @@ export function NoteLane({ notes, scorer, getTimeMs, trail }: NoteLaneProps) {
 			}
 
 			// Playhead.
-			context.fillStyle = "rgb(255 255 255 / 0.5)";
+			context.fillStyle = "rgb(255 255 255 / 0.35)";
 			context.fillRect(playheadX - 1, 0, 2, height);
 
 			// The whole line shares one octave shift, changed only when the singer is far
@@ -117,7 +126,7 @@ export function NoteLane({ notes, scorer, getTimeMs, trail }: NoteLaneProps) {
 			context.lineWidth = 3;
 			context.lineCap = "round";
 			context.lineJoin = "round";
-			context.strokeStyle = "rgb(192 132 252 / 0.9)";
+			context.strokeStyle = PITCH_LINE;
 			context.beginPath();
 			let previousTime = -Infinity;
 			for (const point of trail.points()) {
@@ -134,10 +143,13 @@ export function NoteLane({ notes, scorer, getTimeMs, trail }: NoteLaneProps) {
 				const targetY = y(sung + octaveShift);
 				ballY = ballY === null ? targetY : ballY + (targetY - ballY) * BALL_EASING;
 				const inTune = current !== null && pitchDistance(sung, current.midi) <= HIT_SEMITONES;
-				context.fillStyle = inTune ? "rgb(74 222 128)" : "rgb(192 132 252)";
+				context.fillStyle = inTune ? IN_TUNE : OFF_TUNE;
+				context.shadowColor = inTune ? IN_TUNE : "transparent";
+				context.shadowBlur = 16;
 				context.beginPath();
 				context.arc(playheadX, ballY, ballRadius, 0, Math.PI * 2);
 				context.fill();
+				context.shadowBlur = 0;
 			} else {
 				ballY = null;
 			}

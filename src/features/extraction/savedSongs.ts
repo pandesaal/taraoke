@@ -2,7 +2,7 @@
 // vocals MP3 saved with them: songs saved before scoring have no notes, older
 // songs have notes from an earlier extraction, and lyrics looked up before
 // line-by-line alignment were only shifted by one offset.
-import { saveSong, type StoredSong } from "../../songs/library";
+import { fetchFile, updateSong, type StoredSong } from "../../songs/library";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
 import { alignLyrics, findSyncedLyrics } from "./fetchLyrics";
 import { extractNotesInWorker } from "./workerClient";
@@ -11,7 +11,7 @@ const SAMPLE_RATE = 44100;
 
 async function decodeVocals(song: StoredSong) {
 	const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
-	const audio = await context.decodeAudioData(await song.vocals.arrayBuffer());
+	const audio = await context.decodeAudioData(await (await fetchFile(song.id, "vocals")).arrayBuffer());
 	const mono = audio.getChannelData(0).slice();
 	if (audio.numberOfChannels > 1) {
 		const right = audio.getChannelData(1);
@@ -24,9 +24,7 @@ export async function ensureNotes(song: StoredSong): Promise<StoredSong> {
 	if (song.notes && song.notesVersion === NOTES_VERSION) return song;
 	const { mono, sampleRate } = await decodeVocals(song);
 	const notes = await extractNotesInWorker(mono, sampleRate);
-	const updated = { ...song, notes, notesVersion: NOTES_VERSION };
-	await saveSong(updated);
-	return updated;
+	return updateSong(song.id, { notes, notesVersion: NOTES_VERSION });
 }
 
 /** Looks the lyrics up on LRCLIB again and aligns them to the video. Null when not listed. */

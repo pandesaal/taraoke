@@ -77,3 +77,29 @@ export function snapLinesToNotes(lines: Line[], notes: Note[]): Line[] {
 	});
 	return snapped;
 }
+
+// Without notes, a line wipes across in this long (or until the next line, if sooner).
+const DEFAULT_LINE_WIPE_MS = 4000;
+
+/**
+ * How much of line `index` has been sung at `timeMs`, from 0 to 1, for the
+ * karaoke wipe. Follows the line's notes, so the wipe pauses when the singing does.
+ */
+export function lineProgress(lines: Line[], notes: Note[], index: number, timeMs: number): number {
+	const line = lines[index];
+	if (!line) return 0;
+	const startMs = line.time;
+	const endMs = lines[index + 1]?.time ?? startMs + LAST_LINE_MS;
+	let total = 0;
+	let sung = 0;
+	for (const note of notes) {
+		if (note.endMs <= startMs) continue;
+		if (note.startMs >= endMs) break;
+		const from = Math.max(note.startMs, startMs);
+		const to = Math.min(note.endMs, endMs);
+		total += to - from;
+		sung += Math.max(0, Math.min(timeMs, to) - from);
+	}
+	const progress = total > 0 ? sung / total : (timeMs - startMs) / Math.min(endMs - startMs, DEFAULT_LINE_WIPE_MS);
+	return Math.min(1, Math.max(0, progress));
+}

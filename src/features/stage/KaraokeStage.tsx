@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AudioLines, MicOff, Pause, Play, Upload } from "lucide-react";
+import { MicOff, Pause, Play } from "lucide-react";
 import type { Song } from "../../songs/song";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
+import { setLyricProgress } from "../lyrics/lyricWipe";
 import { findCurrentLine, useLyrics } from "../lyrics/useLyrics";
 import { usePitch } from "../pitch/usePitch";
 import { SILENCE_THRESHOLD, type PitchListener } from "../pitch/pitchDetector";
 import { frequencyToMidi, midiToFrequency } from "../pitch/notes";
 import { useSongClock } from "../playback/useSongClock";
-import { notesForLyrics } from "../scoring/lyricNotes";
+import { lineProgress, notesForLyrics } from "../scoring/lyricNotes";
 import { NoteLane } from "../scoring/NoteLane";
 import { createLatencyEstimator } from "../scoring/latency";
 import { createPitchTrail } from "../scoring/pitchTrail";
 import { ScoreScreen } from "../scoring/ScoreScreen";
 import { createScorer, type PitchFrame, type ScoreResult } from "../scoring/score";
 import BackButton from "../../components/BackButton";
+import { overlayIconButton, primaryButton } from "../../components/styles";
+import logo from "../../assets/logo.png";
 
 // How far the video may drift from the song clock before it is re-synced.
 const MAX_MEDIA_DRIFT_MS = 250;
@@ -30,16 +33,16 @@ interface KaraokeStageProps {
 	song: Song;
 	/** Receives the singer's pitch every frame while the song plays, e.g. for scoring. */
 	onPitchFrame?: (frame: PitchFrame) => void;
-	/**
-	 * Called by the back button. Without it, the back button stops the song and
-	 * returns to the start screen.
-	 */
-	onExit?: () => void;
+	/** Called by the back button and the score screen's Back, to leave the stage. */
+	onExit: () => void;
 }
 
 export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) {
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const bgmRef = useRef<HTMLAudioElement>(null);
+	// Updated every frame from the clock, without re-rendering.
+	const lyricRef = useRef<HTMLParagraphElement>(null);
+	const progressRef = useRef<HTMLDivElement>(null);
 	const [started, setStarted] = useState(false);
 	const [currentLine, setCurrentLine] = useState(-1);
 	// const [liveScore, setLiveScore] = useState(0);
@@ -91,12 +94,13 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	}, [getTimeMs, micLatency, latency]);
 
 	const endMs = useCallback(() => {
-		const media = song.bgmSrc ? bgmRef.current : song.videoSrc ? videoRef.current : null;
+		// A looping background has nothing to do with the song's length.
+		const media = song.bgmSrc ? bgmRef.current : song.videoSrc && !song.videoLoops ? videoRef.current : null;
 		if (media) return Number.isFinite(media.duration) ? media.duration * 1000 : Infinity;
 		const lastLyric = lines[lines.length - 1]?.time ?? 0;
 		const lastNote = notes[notes.length - 1]?.endMs ?? 0;
 		return Math.max(lastLyric, lastNote) + SILENT_SONG_TAIL_MS;
-	}, [song.bgmSrc, song.videoSrc, lines, notes]);
+	}, [song.bgmSrc, song.videoSrc, song.videoLoops, lines, notes]);
 
 	const finish = useCallback(() => {
 		clock.pause();
@@ -124,11 +128,17 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 				finish();
 				return;
 			}
-			setCurrentLine(findCurrentLine(lines, getHeardMs()));
+			const heardMs = getHeardMs();
+			const line = findCurrentLine(lines, heardMs);
+			setCurrentLine(line);
+			setLyricProgress(lyricRef.current, lineProgress(lines, notes, line, heardMs));
+			const songMs = endMs();
+			progressRef.current?.style.setProperty("width", `${Number.isFinite(songMs) ? (100 * timeMs) / songMs : 0}%`);
 			// if (scorable) setLiveScore(scorer.result().score);
 
-			// Without a playing backing track (e.g. after seeking or while it loads), media follows the clock.
-			for (const media of [videoRef.current, bgmRef.current]) {
+			// Without a playing backing track (e.g. after seeking or while it loads), media follows
+			// the clock. A looping background video just plays on its own.
+			for (const media of [song.videoLoops ? null : videoRef.current, bgmRef.current]) {
 				if (media && Math.abs(media.currentTime * 1000 - timeMs) > MAX_MEDIA_DRIFT_MS) {
 					media.currentTime = timeMs / 1000;
 				}
@@ -137,7 +147,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		};
 		tick();
 		return () => cancelAnimationFrame(frame);
-	}, [playing, getTimeMs, getHeardMs, sync, lines, endMs, finish, scorable, scorer]);
+	}, [playing, getTimeMs, getHeardMs, sync, song.videoLoops, lines, notes, endMs, finish, scorable, scorer]);
 
 	const play = () => {
 		clock.play();
@@ -162,14 +172,10 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		trail.clear();
 		// setLiveScore(0);
 		setCurrentLine(-1);
+		progressRef.current?.style.setProperty("width", "0%");
 		setFinished(null);
 	};
 
-	const backToStart = () => {
-		rewind();
-		mic.stop();
-		setStarted(false);
-	};
 
 	const start = () => {
 		setStarted(true);
@@ -184,12 +190,13 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	};
 
 	return (
-		<div className="fixed inset-0 overflow-hidden bg-black">
+		<div className="fixed inset-0 z-40 overflow-hidden bg-ink-900">
 			{song.bgmSrc && <audio ref={bgmRef} src={song.bgmSrc} preload="auto" />}
 			{song.videoSrc && (
 				<video
 					ref={videoRef}
 					src={song.videoSrc}
+					loop={song.videoLoops}
 					muted
 					playsInline
 					preload="auto"
@@ -197,27 +204,37 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 				/>
 			)}
 
-			<div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-black/80 to-transparent" />
+			{/* Darkens the top and bottom of the video so the note lane and lyrics stay readable. */}
+			<div className="absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-ink/70 to-transparent" />
+			<div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-ink/90 via-ink/40 to-transparent" />
 
 			{started && scorable && (
-				<div className="absolute inset-x-0 top-20 h-[28%] border-y border-white/10 bg-black/45">
+				<div className="absolute inset-x-0 top-20 h-[30%]">
 					<NoteLane notes={notes} scorer={scorer} getTimeMs={getHeardMs} trail={trail} />
 				</div>
 			)}
 
-			<div className="absolute inset-x-0 bottom-[12%]">
-				<LyricsDisplay lines={lines} currentLine={currentLine} />
-			</div>
-
-			{onExit ? (
-				<BackButton pause={pause} onExit={onExit} />
-			) : (
-				// The start screen has nowhere to go back to, so only show it once the song has started.
-				started && <BackButton onExit={backToStart} />
+			{started && (
+				<div className="absolute inset-x-0 bottom-[16%]">
+					<LyricsDisplay lines={lines} currentLine={currentLine} currentRef={lyricRef} />
+				</div>
 			)}
 
+			{started && (
+				<div
+					aria-hidden
+					className="absolute inset-x-6 bottom-8 h-1 rounded-full bg-white/20 md:inset-x-12"
+				>
+					<div ref={progressRef} className="relative h-full w-0 rounded-full bg-brand">
+						<div className="absolute top-1/2 right-0 size-3.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-orange shadow-md shadow-black/40 ring-2 ring-white" />
+					</div>
+				</div>
+			)}
+
+			<BackButton pause={pause} onExit={onExit} />
+
 			{(mic.status === "denied" || mic.status === "error") && (
-				<div className="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-sm text-red-300">
+				<div className="absolute top-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink/80 px-4 py-2 text-sm font-medium text-pink backdrop-blur">
 					<MicOff size={16} />
 					Mic unavailable, singing won't be scored
 				</div>
@@ -234,7 +251,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 					title={song.title}
 					result={finished.result}
 					onReplay={replay}
-					onExit={onExit ?? backToStart}
+					onExit={onExit}
 				/>
 			)}
 
@@ -243,39 +260,27 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 					type="button"
 					onClick={playing ? pause : play}
 					aria-label={playing ? "Pause" : "Play"}
-					className="absolute top-4 right-4 cursor-pointer rounded-full bg-black/40 p-3 text-white/60 hover:bg-black/60 hover:text-white">
+					className={`absolute top-4 right-4 ${overlayIconButton}`}>
 					{playing ? <Pause size={20} /> : <Play size={20} />}
 				</button>
 			) : (
-				<div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-black/60 text-center">
-					<div>
-						<h1 className="text-4xl font-semibold md:text-6xl">{song.title}</h1>
-						<p className="mt-2 text-lg text-white/60">{song.artist}</p>
-					</div>
-					<button
-						type="button"
-						onClick={start}
-						className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-white px-8 py-3 text-lg font-medium text-black hover:bg-white/90">
-						<Play size={20} />
-						Start singing
-					</button>
-					{/* Temporary shortcuts to the other pages, shown only on the default song. */}
-					{!onExit && (
-						<div className="flex flex-wrap justify-center gap-3">
-							<a
-								href="/upload"
-								className="inline-flex items-center gap-2 rounded-full border border-white/30 px-6 py-2 text-white/80 hover:border-white hover:text-white">
-								<Upload size={18} />
-								Add a song
-							</a>
-							<a
-								href="/pitch"
-								className="inline-flex items-center gap-2 rounded-full border border-white/30 px-6 py-2 text-white/80 hover:border-white hover:text-white">
-								<AudioLines size={18} />
-								Pitch detector
-							</a>
+				<div className="absolute inset-0 flex flex-col bg-ink/85 backdrop-blur-sm">
+					<div className="flex flex-1 flex-col items-center justify-center gap-8 px-6 py-12 text-center">
+						<img
+							src={logo}
+							alt=""
+							className="size-28 animate-pop-in rounded-[1.75rem] shadow-2xl shadow-pink/30 md:size-36 md:rounded-[2.25rem]"
+						/>
+						<div>
+							<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">Up next</p>
+							<h1 className="mt-2 text-5xl md:text-7xl">{song.title}</h1>
+							<p className="mt-2 text-xl text-white/60">{song.artist}</p>
 						</div>
-					)}
+						<button type="button" onClick={start} className={`${primaryButton} px-10 py-3.5 text-xl`}>
+							<Play size={22} fill="currentColor" />
+							Start singing
+						</button>
+					</div>
 				</div>
 			)}
 		</div>

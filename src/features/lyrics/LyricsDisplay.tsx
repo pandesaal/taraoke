@@ -1,24 +1,48 @@
+import type { CSSProperties, Ref } from "react";
 import type { Line } from "lrc-file-parser";
 
 interface LyricsDisplayProps {
 	lines: Line[];
 	currentLine: number;
+	/** The line being sung. Pass it to setLyricProgress() to wipe it as it's sung. */
+	currentRef?: Ref<HTMLParagraphElement>;
+}
+
+/** Splits a lyric into words (kept as spans for the wipe) and the spaces between them. */
+function WipedText({ text }: { text: string }) {
+	const parts = text.split(/(\s+)/).filter(Boolean);
+	const wordCount = parts.filter((part) => !/^\s+$/.test(part)).length;
+	let index = 0;
+	return parts.map((part, i) => {
+		if (/^\s+$/.test(part)) return part;
+		// Orange to pink across the lyric, like the brand gradient.
+		const mix = wordCount > 1 ? (index++ / (wordCount - 1)) * 100 : 0;
+		const style = {
+			"--word-color": `color-mix(in oklab, var(--color-orange), var(--color-pink) ${mix}%)`,
+		} as CSSProperties;
+		return (
+			<span key={i} data-lyric-word className="lyric-word" style={style}>
+				{part}
+			</span>
+		);
+	});
 }
 
 /** Shows the line being sung, with the next line underneath. */
-export function LyricsDisplay({ lines, currentLine }: LyricsDisplayProps) {
+export function LyricsDisplay({ lines, currentLine, currentRef }: LyricsDisplayProps) {
 	const current = lines[currentLine];
 	const next = lines[currentLine + 1];
 
 	return (
-		<div className="flex flex-col items-center gap-3 px-4 text-center [text-shadow:0_2px_8px_rgb(0_0_0/0.8)]">
+		<div className="mx-auto flex max-w-5xl flex-col items-center gap-3 px-6 text-center">
 			<p
 				key={currentLine}
-				className="min-h-[1.2em] animate-lyric-in text-3xl font-semibold text-balance text-white md:text-5xl"
+				ref={currentRef}
+				className="min-h-[1.2em] animate-lyric-in text-4xl leading-tight font-bold text-balance [filter:drop-shadow(0_2px_6px_rgb(0_0_0/0.85))] md:text-6xl"
 			>
-				{current?.text ?? ""}
+				<WipedText text={current?.text ?? ""} />
 			</p>
-			<p className="min-h-[1.2em] text-xl text-balance text-white/50 md:text-3xl">
+			<p className="min-h-[1.2em] text-2xl font-medium text-balance text-white/55 [text-shadow:0_2px_8px_rgb(0_0_0/0.8)] md:text-4xl">
 				{next?.text ?? ""}
 			</p>
 		</div>
