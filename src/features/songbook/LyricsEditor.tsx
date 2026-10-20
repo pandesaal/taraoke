@@ -47,14 +47,13 @@ export function LyricsEditor({
 	return (
 		<section ref={sectionRef} className={`${panel} flex scroll-mt-6 flex-col gap-4 p-6 md:p-8`}>
 			<div>
-				<h2 className="text-3xl">
-					Review lyrics <span className="text-brand">· {song.title}</span>
-				</h2>
+				<h2 className="text-3xl">Review lyrics</h2>
 				<p className="mt-2 max-w-3xl text-white/60">
 					{song.lyricsSource === "lrclib"
 						? "Lyrics are from LRCLIB, timed for the studio track and aligned line by line to your video. Check that the timing lines up."
 						: "Lyrics were transcribed from the vocals and will have mistakes."}{" "}
-					Each line is <code className="text-orange">[mm:ss.xx] text</code>; a line with only a time clears the screen.
+					Each line is <code className="text-orange">[mm:ss.xx] text</code>; a line with only a time
+					clears the screen.
 				</p>
 			</div>
 			<textarea
@@ -68,7 +67,11 @@ export function LyricsEditor({
 					<Play size={18} fill="currentColor" />
 					Play
 				</button>
-				<button type="button" onClick={() => onSave(lrc)} disabled={!changed} className={secondaryButton}>
+				<button
+					type="button"
+					onClick={() => onSave(lrc)}
+					disabled={!changed}
+					className={secondaryButton}>
 					<Save size={18} />
 					Save lyrics
 				</button>
@@ -77,8 +80,7 @@ export function LyricsEditor({
 						type="button"
 						onClick={() => void resync()}
 						disabled={resyncing}
-						className={`${secondaryButton} disabled:cursor-wait`}
-					>
+						className={`${secondaryButton} disabled:cursor-wait`}>
 						<RefreshCw size={18} className={resyncing ? "animate-spin" : undefined} />
 						{resyncing ? "Re-syncing…" : "Re-sync lyrics"}
 					</button>

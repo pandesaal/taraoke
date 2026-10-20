@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import { Link, useBlocker } from "react-router";
 import { BookOpen, Check, FileVideo, Loader2, Upload } from "lucide-react";
-import { AppHeader } from "../../components/AppHeader";
 import { panel, primaryButton, secondaryButton, textField } from "../../components/styles";
 import { addSong, updateSong, type StoredSong } from "../../songs/library";
 import { KaraokeStage } from "../stage/KaraokeStage";
@@ -73,13 +73,21 @@ export function UploadPage() {
 	const [added, setAdded] = useState<StoredSong | null>(null);
 	const { playing, play, stop } = useSongPlayer(setAdded);
 
-	// Warn before leaving (e.g. through the header) while a song is processing.
+	// Warn before leaving while a song is processing: closing or reloading the tab...
 	useEffect(() => {
 		if (!running) return;
 		const warn = (event: BeforeUnloadEvent) => event.preventDefault();
 		window.addEventListener("beforeunload", warn);
 		return () => window.removeEventListener("beforeunload", warn);
 	}, [running]);
+
+	// ...or going to another page of the app.
+	const blocker = useBlocker(running);
+	useEffect(() => {
+		if (blocker.state !== "blocked") return;
+		if (confirm("A song is still processing. Leave and lose the progress?")) blocker.proceed();
+		else blocker.reset();
+	}, [blocker]);
 
 	const updateStep = (update: UploadStepUpdate) => setSteps((previous) => ({ ...previous, [update.step]: update }));
 
@@ -121,97 +129,94 @@ export function UploadPage() {
 	if (playing) return <KaraokeStage song={playing} onExit={stop} />;
 
 	return (
-		<div className="min-h-svh">
-			<AppHeader />
-			<main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 md:py-14">
-				<header>
-					<h1 className="text-5xl md:text-6xl">Add a song</h1>
-					<p className="mt-2 max-w-2xl text-lg text-white/60">
-						Upload a music video. It's split into a backing track and vocals, and the lyrics are looked up
-						online or transcribed from the vocals. The result is saved to the songbook.
-					</p>
-				</header>
+		<main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 md:py-14">
+			<header>
+				<h1 className="text-5xl md:text-6xl">Add a song</h1>
+				<p className="mt-2 max-w-2xl text-lg text-white/60">
+					Upload a music video. It's split into a backing track and vocals, and the lyrics are looked up
+					online or transcribed from the vocals. The result is saved to the songbook.
+				</p>
+			</header>
 
-				{!crossOriginIsolated && (
-					<p className="rounded-2xl bg-orange/10 px-4 py-3 text-orange">
-						This page isn't cross-origin isolated, so processing runs on a single thread and will be much slower.
+			{!crossOriginIsolated && (
+				<p className="rounded-2xl bg-orange/10 px-4 py-3 text-orange">
+					This page isn't cross-origin isolated, so processing runs on a single thread and will be much slower.
+				</p>
+			)}
+
+			<section className={`${panel} flex w-full max-w-2xl flex-col gap-5 p-6 md:p-8`}>
+				<h2 className="text-3xl">New song</h2>
+				<label className="group flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-white/15 bg-ink-900/60 p-8 text-center transition hover:border-magenta has-disabled:cursor-default">
+					<span className="flex size-14 items-center justify-center rounded-full bg-brand shadow-lg shadow-pink/30 transition group-hover:scale-105">
+						{file ? <FileVideo size={26} /> : <Upload size={26} />}
+					</span>
+					<span className="font-semibold">{file ? file.name : "Choose a video or audio file"}</span>
+					<span className="text-sm text-white/50">
+						{file ? `${(file.size / 1e6).toFixed(1)} MB` : "MP4, MOV, WebM, MP3…"}
+					</span>
+					<input
+						type="file"
+						accept="video/*,audio/*"
+						disabled={running}
+						className="sr-only"
+						onChange={(event) => {
+							const chosen = event.target.files?.[0] ?? null;
+							setFile(chosen);
+							if (chosen && !title) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
+						}}
+					/>
+				</label>
+				<div className="grid gap-3 sm:grid-cols-2">
+					<input
+						value={title}
+						onChange={(event) => setTitle(event.target.value)}
+						placeholder="Song title"
+						aria-label="Song title"
+						disabled={running}
+						className={textField}
+					/>
+					<input
+						value={artist}
+						onChange={(event) => setArtist(event.target.value)}
+						placeholder="Artist"
+						aria-label="Artist"
+						disabled={running}
+						className={textField}
+					/>
+				</div>
+				<button type="button" onClick={process} disabled={!file || running} className={`${primaryButton} py-3 text-lg`}>
+					{running && <Loader2 size={20} className="animate-spin" />}
+					{running ? "Processing…" : "Make it karaoke"}
+				</button>
+				{running && (
+					<p className="text-sm text-white/50">
+						This can take several minutes for a full song. Keep this tab open.
 					</p>
 				)}
+				{(running || Object.keys(steps).length > 0) && <ProgressList steps={steps} />}
+				{error && <p className="text-pink">Error: {error}</p>}
+			</section>
 
-				<section className={`${panel} flex w-full max-w-2xl flex-col gap-5 p-6 md:p-8`}>
-					<h2 className="text-3xl">New song</h2>
-					<label className="group flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-white/15 bg-ink-900/60 p-8 text-center transition hover:border-magenta has-disabled:cursor-default">
-						<span className="flex size-14 items-center justify-center rounded-full bg-brand shadow-lg shadow-pink/30 transition group-hover:scale-105">
-							{file ? <FileVideo size={26} /> : <Upload size={26} />}
+			{added && (
+				<>
+					<div className={`${panel} flex max-w-2xl flex-wrap items-center gap-4 p-5`}>
+						<span className="flex size-8 items-center justify-center rounded-full bg-magenta">
+							<Check size={18} strokeWidth={3} />
 						</span>
-						<span className="font-semibold">{file ? file.name : "Choose a video or audio file"}</span>
-						<span className="text-sm text-white/50">
-							{file ? `${(file.size / 1e6).toFixed(1)} MB` : "MP4, MOV, WebM, MP3…"}
-						</span>
-						<input
-							type="file"
-							accept="video/*,audio/*"
-							disabled={running}
-							className="sr-only"
-							onChange={(event) => {
-								const chosen = event.target.files?.[0] ?? null;
-								setFile(chosen);
-								if (chosen && !title) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
-							}}
-						/>
-					</label>
-					<div className="grid gap-3 sm:grid-cols-2">
-						<input
-							value={title}
-							onChange={(event) => setTitle(event.target.value)}
-							placeholder="Song title"
-							aria-label="Song title"
-							disabled={running}
-							className={textField}
-						/>
-						<input
-							value={artist}
-							onChange={(event) => setArtist(event.target.value)}
-							placeholder="Artist"
-							aria-label="Artist"
-							disabled={running}
-							className={textField}
-						/>
+						<p className="min-w-0 flex-1 font-semibold">"{added.title}" is in the songbook.</p>
+						<Link to="/songbook" className={secondaryButton}>
+							<BookOpen size={18} />
+							Open songbook
+						</Link>
 					</div>
-					<button type="button" onClick={process} disabled={!file || running} className={`${primaryButton} py-3 text-lg`}>
-						{running && <Loader2 size={20} className="animate-spin" />}
-						{running ? "Processing…" : "Make it karaoke"}
-					</button>
-					{running && (
-						<p className="text-sm text-white/50">
-							This can take several minutes for a full song. Keep this tab open.
-						</p>
-					)}
-					{(running || Object.keys(steps).length > 0) && <ProgressList steps={steps} />}
-					{error && <p className="text-pink">Error: {error}</p>}
-				</section>
-
-				{added && (
-					<>
-						<div className={`${panel} flex max-w-2xl flex-wrap items-center gap-4 p-5`}>
-							<span className="flex size-8 items-center justify-center rounded-full bg-magenta">
-								<Check size={18} strokeWidth={3} />
-							</span>
-							<p className="min-w-0 flex-1 font-semibold">"{added.title}" is in the songbook.</p>
-							<a href="/songbook" className={secondaryButton}>
-								<BookOpen size={18} />
-								Open songbook
-							</a>
-						</div>
-						<LyricsEditor
-							key={added.id}
-							song={added}
-							onSave={(lrc) => void saveLyrics(added, lrc)}
-							onPlay={(lrc) => void play(added, lrc)}
-						/>
-					</>
-				)}
-			</main>
-		</div>
+					<LyricsEditor
+						key={added.id}
+						song={added}
+						onSave={(lrc) => void saveLyrics(added, lrc)}
+						onPlay={(lrc) => void play(added, lrc)}
+					/>
+				</>
+			)}
+		</main>
 	);
 }

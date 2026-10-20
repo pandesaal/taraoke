@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MicOff, Pause, Play } from "lucide-react";
 import type { Song } from "../../songs/song";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
+import { setLyricProgress } from "../lyrics/lyricWipe";
 import { findCurrentLine, useLyrics } from "../lyrics/useLyrics";
 import { usePitch } from "../pitch/usePitch";
 import { SILENCE_THRESHOLD, type PitchListener } from "../pitch/pitchDetector";
@@ -44,7 +45,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const bgmRef = useRef<HTMLAudioElement>(null);
 	// Updated every frame from the clock, without re-rendering.
-	const lyricRef = useRef<HTMLSpanElement>(null);
+	const lyricRef = useRef<HTMLParagraphElement>(null);
 	const progressRef = useRef<HTMLDivElement>(null);
 	const [started, setStarted] = useState(false);
 	const [currentLine, setCurrentLine] = useState(-1);
@@ -134,7 +135,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 			const heardMs = getHeardMs();
 			const line = findCurrentLine(lines, heardMs);
 			setCurrentLine(line);
-			lyricRef.current?.style.setProperty("--sung", `${lineProgress(lines, notes, line, heardMs) * 100}%`);
+			setLyricProgress(lyricRef.current, lineProgress(lines, notes, line, heardMs));
 			const songMs = endMs();
 			progressRef.current?.style.setProperty("width", `${Number.isFinite(songMs) ? (100 * timeMs) / songMs : 0}%`);
 			// if (scorable) setLiveScore(scorer.result().score);

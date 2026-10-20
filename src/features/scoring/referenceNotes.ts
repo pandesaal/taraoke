@@ -2,6 +2,7 @@
 // Pitch is tracked with YIN every HOP_MS, then steady stretches of pitch are
 // grouped into notes, like the note bars on a karaoke machine.
 import { frequencyToMidi } from "../pitch/notes";
+import { createYin } from "../pitch/yin";
 
 export interface Note {
 	startMs: number;
@@ -59,63 +60,19 @@ function median(values: number[]) {
 	return sorted[sorted.length >> 1];
 }
 
-/**
- * YIN pitch detection (de Cheveigné & Kawahara, 2002), searching only periods in
- * the vocal range. pitchfinder's YIN searches from a period of 2 samples, where
- * breath noise makes false dips that a lenient threshold picks up as a pitch.
- * Returns the frequency, or null when the frame isn't pitched.
- */
-function yin(window: Float32Array, sampleRate: number, difference: Float32Array): number | null {
-	const minTau = Math.floor(sampleRate / MAX_FREQ);
-	const maxTau = Math.min(Math.ceil(sampleRate / MIN_FREQ), window.length >> 1);
-	const length = window.length - maxTau;
-	for (let tau = 1; tau <= maxTau; tau++) {
-		let sum = 0;
-		for (let i = 0; i < length; i++) {
-			const delta = window[i] - window[i + tau];
-			sum += delta * delta;
-		}
-		difference[tau] = sum;
-	}
-	// Cumulative mean normalized difference.
-	let running = 0;
-	for (let tau = 1; tau <= maxTau; tau++) {
-		running += difference[tau];
-		difference[tau] = running > 0 ? (difference[tau] * tau) / running : 1;
-	}
-
-	let best = -1;
-	for (let tau = minTau; tau <= maxTau; tau++) {
-		if (difference[tau] < YIN_THRESHOLD) {
-			while (tau + 1 <= maxTau && difference[tau + 1] < difference[tau]) tau++;
-			best = tau;
-			break;
-		}
-	}
-	if (best < 0) {
-		for (let tau = minTau; tau <= maxTau; tau++) {
-			if (best < 0 || difference[tau] < difference[best]) best = tau;
-		}
-		if (difference[best] >= YIN_FALLBACK) return null;
-	}
-
-	// Parabolic interpolation between neighbouring periods for sub-sample accuracy.
-	let period = best;
-	if (best > minTau && best < maxTau) {
-		const [a, b, c] = [difference[best - 1], difference[best], difference[best + 1]];
-		const denominator = a - 2 * b + c;
-		if (denominator !== 0) period += (a - c) / (2 * denominator);
-	}
-	return sampleRate / period;
-}
-
 /** Pitch of the vocals every HOP_MS, as fractional MIDI numbers (null when not singing). */
 function trackPitch(samples: Float32Array, sampleRate: number): (number | null)[] {
 	const factor = Math.max(1, Math.round(sampleRate / TARGET_SAMPLE_RATE));
 	const audio = downsample(samples, factor);
 	const rate = sampleRate / factor;
 	const hop = Math.round((rate * HOP_MS) / 1000);
-	const difference = new Float32Array(WINDOW_LENGTH);
+	const detect = createYin(WINDOW_LENGTH, {
+		sampleRate: rate,
+		minFreq: MIN_FREQ,
+		maxFreq: MAX_FREQ,
+		threshold: YIN_THRESHOLD,
+		fallback: YIN_FALLBACK,
+	});
 
 	const windows: Float32Array[] = [];
 	for (let start = 0; start + WINDOW_LENGTH <= audio.length; start += hop) {
@@ -127,7 +84,7 @@ function trackPitch(samples: Float32Array, sampleRate: number): (number | null)[
 
 	const frames = windows.map((window, i) => {
 		if (levels[i] <= silence) return null;
-		const frequency = yin(window, rate, difference);
+		const frequency = detect(window);
 		return frequency ? frequencyToMidi(frequency) : null;
 	});
 

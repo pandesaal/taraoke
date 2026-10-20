@@ -1,5 +1,5 @@
 import type { Note } from "../scoring/referenceNotes";
-import type { Stems } from "./separateVocals";
+import type { DevicePreference, Stems } from "./separateVocals";
 import type { WorkerPhase, WorkerRequest, WorkerResponse } from "./pipeline.worker";
 import type { ProgressCallback, StereoAudio } from "./types";
 
@@ -38,9 +38,9 @@ function send<T>(request: WorkerRequest, transfer: Transferable[], callbacks: Ph
 }
 
 /** Note: transfers the audio buffers to the worker, so `audio` is unusable afterwards. */
-export function separateInWorker(audio: StereoAudio, callbacks: PhaseCallbacks) {
+export function separateInWorker(audio: StereoAudio, callbacks: PhaseCallbacks, device: DevicePreference = "auto") {
 	return send<Stems>(
-		{ id: nextId++, type: "separate", audio },
+		{ id: nextId++, type: "separate", audio, device },
 		[audio.left.buffer, audio.right.buffer],
 		callbacks,
 	);

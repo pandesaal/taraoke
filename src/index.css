@@ -82,19 +82,12 @@
 }
 
 /*
- * Karaoke wipe: the sung part of a lyric (up to --sung) fills orange to pink, the
- * rest stays white. Set --sung on the element as the line is sung.
+ * Karaoke wipe, one word at a time (see lyrics/lyricWipe.ts): the sung part of a
+ * word (up to --sung) is filled with --word-color, the rest stays white. Wiping
+ * word by word keeps the fill in reading order when a lyric wraps onto two lines.
  */
-@utility lyric-wipe {
-	background-image: linear-gradient(
-		90deg,
-		var(--color-orange) 0%,
-		var(--color-pink) var(--sung, 0%),
-		white var(--sung, 0%)
-	);
+@utility lyric-word {
+	background-image: linear-gradient(90deg, var(--word-color) var(--sung, 0%), white var(--sung, 0%));
 	background-clip: text;
 	color: transparent;
-	-webkit-box-decoration-break: clone;
-	box-decoration-break: clone;
-	filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.85));
 }
