@@ -106,7 +106,9 @@ export function UploadPage() {
 				{ video: file, bgm, vocals },
 				(progress) => updateStep({ step: "save", status: "active", progress }),
 			);
-			updateStep({ step: "save", status: "done", progress: 1 });
+			// Done: the step list has served its purpose, so swap it for the "added" banner.
+			// (After an error it stays, to show which step failed.)
+			setSteps({});
 			setAdded(saved);
 			setFile(null);
 			setTitle("");
