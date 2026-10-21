@@ -6,6 +6,8 @@ interface LyricsDisplayProps {
 	currentLine: number;
 	/** The line being sung. Pass it to setLyricProgress() to wipe it as it's sung. */
 	currentRef?: Ref<HTMLParagraphElement>;
+	/** Whether to show the line after it underneath. Hidden during intros and breaks until it's nearly time. */
+	showNext?: boolean;
 }
 
 /** Splits a lyric into words (kept as spans for the wipe) and the spaces between them. */
@@ -29,9 +31,9 @@ function WipedText({ text }: { text: string }) {
 }
 
 /** Shows the line being sung, with the next line underneath. */
-export function LyricsDisplay({ lines, currentLine, currentRef }: LyricsDisplayProps) {
+export function LyricsDisplay({ lines, currentLine, currentRef, showNext = true }: LyricsDisplayProps) {
 	const current = lines[currentLine];
-	const next = lines[currentLine + 1];
+	const next = showNext ? lines[currentLine + 1] : undefined;
 
 	return (
 		<div className="mx-auto flex max-w-5xl flex-col items-center gap-3 px-6 text-center">

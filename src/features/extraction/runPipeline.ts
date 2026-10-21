@@ -8,7 +8,7 @@
 //   5. Encode the backing track and vocals to MP3 (FFmpeg)
 import type { Note } from "../scoring/referenceNotes";
 import { encodeMp3, extractAudio } from "./extractAudio";
-import { alignLyrics, findSyncedLyrics } from "./fetchLyrics";
+import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
 import { WHISPER_SAMPLE_RATE, type StereoAudio } from "./types";
 import { transcribeLyrics } from "./transcribeLyrics";
 import { extractNotesInWorker, separateInWorker } from "./workerClient";
@@ -88,7 +88,8 @@ export async function runPipeline(
 
 	reporter("lyricsLookup")(null);
 	const lookup = findSyncedLyrics(title, artist, mix.left.length / mix.sampleRate).then((found) => {
-		done("lyricsLookup", found ? `Found: ${found.artistName} – ${found.trackName}` : "Not found");
+		const versions = found.length > 1 ? ` (${found.length} versions)` : "";
+		done("lyricsLookup", found[0] ? `Found: ${found[0].artistName} – ${found[0].trackName}${versions}` : "Not found");
 		return found;
 	});
 
@@ -111,11 +112,11 @@ export async function runPipeline(
 	// Lyrics, notes and MP3 encoding run at the same time: lyrics and notes in the
 	// ML worker or on the server, encoding in FFmpeg's worker.
 	const lyrics = (async (): Promise<Pick<PipelineResult, "lrc" | "lyricsSource">> => {
-		const found = await lookup;
-		if (found) {
+		// The version of the lyrics whose timing fits the vocals best.
+		const best = bestAlignedLyrics(await lookup, vocalsMono, stems.vocals.sampleRate);
+		if (best) {
 			skip("transcribe");
-			const lrc = alignLyrics(found.lrc, vocalsMono, stems.vocals.sampleRate, found.duration);
-			return { lrc, lyricsSource: "lrclib" };
+			return { lrc: best.lrc, lyricsSource: "lrclib" };
 		}
 
 		// Whisper can't report progress, only that it's working.

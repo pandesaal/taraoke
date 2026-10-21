@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
 import { ArrowLeft, RotateCcw, User } from "lucide-react";
 import { panel, primaryButton, secondaryButton } from "../../components/styles";
 import { scoreRank, type ScoreResult } from "./score";
+import { useCountUp } from "./useCountUp";
 
 // The score counts up like on a karaoke machine before the rank is revealed.
 const COUNT_UP_MS = 3000;
@@ -14,24 +14,15 @@ interface ScoreScreenProps {
 	onExit: () => void;
 }
 
+/**
+ * Scoreboard card laid over the stage, with room for a ranked list of singers.
+ * The stage shows FinalScore instead for now; this is kept for the lobby's
+ * multi-singer scoreboard.
+ */
 export function ScoreScreen({ title, result, onReplay, onExit }: ScoreScreenProps) {
 	const target = result?.score ?? 0;
-	const [shown, setShown] = useState(0);
+	const shown = useCountUp(result ? target : null, COUNT_UP_MS);
 	const counting = shown < target;
-
-	useEffect(() => {
-		if (!result) return;
-		const start = performance.now();
-		let frame = 0;
-		const tick = () => {
-			const t = Math.min(1, (performance.now() - start) / COUNT_UP_MS);
-			// Ease out, so it slows down dramatically near the final score.
-			setShown(target * (1 - (1 - t) ** 4));
-			if (t < 1) frame = requestAnimationFrame(tick);
-		};
-		frame = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(frame);
-	}, [result, target]);
 
 	return (
 		<div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-ink/90 p-4 backdrop-blur-md sm:p-8">

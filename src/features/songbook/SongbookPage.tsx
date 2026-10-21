@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { ListMusic, ListPlus, Loader2, Music, Play, Search, Trash2, Upload } from "lucide-react";
 import { brandIconButton, panel, primaryButton, secondaryButton, textField } from "../../components/styles";
 import { listBrowserSongs, moveToServer, type BrowserSong } from "../../songs/browserSongs";
+import { demoSongs, isDemoSong } from "../../songs/demoSongs";
 import { deleteSong, listSongs, updateSong, type StoredSong } from "../../songs/library";
 import { KaraokeStage } from "../stage/KaraokeStage";
 import { LyricsEditor } from "./LyricsEditor";
@@ -76,7 +77,7 @@ export function SongbookPage() {
 	const refreshLibrary = useCallback(() => {
 		listSongs().then(
 			(songs) => {
-				setLibrary(songs);
+				setLibrary([...demoSongs, ...songs]);
 				setError(null);
 			},
 			(err) => setError(`Couldn't load the songbook: ${err instanceof Error ? err.message : err}`),
@@ -190,7 +191,7 @@ export function SongbookPage() {
 							</div>
 							<button
 								type="button"
-								onClick={() => setEditing(song)}
+								onClick={() => !isDemoSong(song) && setEditing(song)}
 								aria-label={`Edit lyrics of ${song.title}`}
 								title="Edit lyrics"
 								className="cursor-pointer rounded-full p-2 text-orange transition hover:bg-orange/10">
@@ -198,7 +199,7 @@ export function SongbookPage() {
 							</button>
 							<button
 								type="button"
-								onClick={() => void play(song)}
+								onClick={() => !isDemoSong(song) && void play(song)}
 								disabled={preparing !== null}
 								aria-label={`Play ${song.title}`}
 								title={preparing === song.id ? "Finding notes for scoring…" : "Sing it"}
@@ -211,7 +212,7 @@ export function SongbookPage() {
 							</button>
 							<button
 								type="button"
-								onClick={() => void remove(song)}
+								onClick={() => !isDemoSong(song) && void remove(song)}
 								aria-label={`Delete ${song.title}`}
 								title="Delete"
 								className="cursor-pointer rounded-full p-1.5 text-white/40 transition hover:text-pink sm:p-2">

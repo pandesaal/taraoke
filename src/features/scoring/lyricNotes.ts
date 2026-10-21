@@ -10,7 +10,7 @@ const EARLY_START_MS = 300;
 const LAST_LINE_MS = 10000;
 
 /** Lines like "♪" or "" mark breaks rather than words to sing. */
-function isSung(line: Line) {
+export function isSung(line: Line) {
 	return /[\p{L}\p{N}]/u.test(line.text);
 }
 
@@ -37,6 +37,42 @@ export function notesForLyrics(notes: Note[], lines: Line[]): Note[] {
 		}
 		return overlap >= (note.endMs - note.startMs) / 2;
 	});
+}
+
+// A sung line on screen for less than this is a timing mistake, not a line anyone can sing.
+const MIN_LINE_MS = 1000;
+// Without notes to say when the singing ends, crowded lines at the end get this long each.
+const SPREAD_LINE_MS = 4000;
+
+/**
+ * Spreads out runs of sung lines too close together to read, so they don't
+ * flash past. Lyrics aligned to a video that cuts part of the song can end up
+ * like this: the lines it doesn't have pile up on one spot. A run is spread
+ * evenly until the next sung line, or at the end of the song, until the
+ * singing ends.
+ */
+export function spreadCrowdedLines(lines: Line[], notes: Note[]): Line[] {
+	const spread = lines.map((line) => ({ ...line }));
+	const sung = spread.flatMap((line, i) => (isSung(line) ? [i] : []));
+	const lastNoteEnd = notes[notes.length - 1]?.endMs ?? 0;
+	let first = 0;
+	while (first < sung.length) {
+		let last = first;
+		while (last + 1 < sung.length && spread[sung[last + 1]].time - spread[sung[last]].time < MIN_LINE_MS) last++;
+		if (last > first) {
+			const count = last - first + 1;
+			const startMs = spread[sung[first]].time;
+			const next = sung[last + 1];
+			const endMs = next !== undefined ? spread[next].time : Math.max(lastNoteEnd, startMs + count * SPREAD_LINE_MS);
+			for (let k = 0; k < count; k++) spread[sung[first + k]].time = startMs + ((endMs - startMs) * k) / count;
+			// Screen clears from among the run go after it.
+			for (let i = sung[first] + 1; i < (next ?? spread.length); i++) {
+				if (!isSung(spread[i])) spread[i].time = Math.max(spread[i].time, endMs);
+			}
+		}
+		first = last + 1;
+	}
+	return spread.sort((a, b) => a.time - b.time);
 }
 
 // A line is moved to a note start at most this far from its timestamp.

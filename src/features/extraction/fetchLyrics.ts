@@ -59,11 +59,17 @@ async function search(params: Record<string, string>): Promise<LrclibTrack[]> {
 	return response.json();
 }
 
+// Different versions of a song are only compared against the vocals up to this many.
+const MAX_CANDIDATES = 8;
+
 /**
- * Finds synced lyrics for a song, or null when none are listed or LRCLIB is
- * unreachable. `duration` is the uploaded video's length in seconds.
+ * Finds synced lyrics for a song: every listed version that could fit, closest
+ * in length first. Empty when none are listed or LRCLIB is unreachable.
+ * `duration` is the uploaded video's length in seconds. The length alone can
+ * pick the wrong version (a video with a long silent ending looks like a longer
+ * live or extended version), so pick with bestAlignedLyrics() once the vocals are separated.
  */
-export async function findSyncedLyrics(title: string, artist: string, duration: number): Promise<FoundLyrics | null> {
+export async function findSyncedLyrics(title: string, artist: string, duration: number): Promise<FoundLyrics[]> {
 	let track = cleanTitle(title);
 	// A title like "Up Dharma Down - Tadhana" without an artist: split it.
 	if (!artist && track.includes(" - ")) {
@@ -71,7 +77,7 @@ export async function findSyncedLyrics(title: string, artist: string, duration: 
 		artist = first;
 		track = rest.join(" - ");
 	}
-	if (!track) return null;
+	if (!track) return [];
 
 	const queries: Record<string, string>[] = artist
 		? [{ track_name: track, artist_name: artist }, { q: `${track} ${artist}` }]
@@ -81,23 +87,25 @@ export async function findSyncedLyrics(title: string, artist: string, duration: 
 		try {
 			results = await search(query);
 		} catch {
-			return null; // Offline or LRCLIB is down.
+			return []; // Offline or LRCLIB is down.
 		}
-		const best = results
+		const matches = results
 			.filter((r) => r.syncedLyrics && !r.instrumental)
 			.filter((r) => namesMatch(track, r.trackName) && (!artist || namesMatch(artist, r.artistName)))
 			.filter((r) => duration - r.duration >= -MAX_SHORTER_SECONDS && duration - r.duration <= MAX_LONGER_SECONDS)
-			.sort((a, b) => Math.abs(duration - a.duration) - Math.abs(duration - b.duration))[0];
-		if (best) {
-			return {
-				lrc: best.syncedLyrics!,
-				trackName: best.trackName,
-				artistName: best.artistName,
-				duration: best.duration,
-			};
+			.sort((a, b) => Math.abs(duration - a.duration) - Math.abs(duration - b.duration));
+		// Many entries are the same lyrics listed under different albums.
+		const seen = new Set<string>();
+		const candidates: FoundLyrics[] = [];
+		for (const r of matches) {
+			const lrc = r.syncedLyrics!;
+			if (seen.has(lrc)) continue;
+			seen.add(lrc);
+			candidates.push({ lrc, trackName: r.trackName, artistName: r.artistName, duration: r.duration });
 		}
+		if (candidates.length > 0) return candidates.slice(0, MAX_CANDIDATES);
 	}
-	return null;
+	return [];
 }
 
 // --- Aligning the studio timings to the uploaded video ---
@@ -156,14 +164,32 @@ function vocalActivity(vocals: Float32Array, sampleRate: number): Uint8Array {
 }
 
 /**
- * Moves the studio-timed lyrics to match the video's vocals, line by line.
- * `trackDuration` is the studio track's length in seconds.
+ * Aligns each version of the lyrics to the video's vocals and returns the one
+ * that fits the singing best, or null when there are none.
  */
-export function alignLyrics(lrc: string, vocals: Float32Array, sampleRate: number, trackDuration: number): string {
+export function bestAlignedLyrics(
+	candidates: FoundLyrics[],
+	vocals: Float32Array,
+	sampleRate: number,
+): { lrc: string; found: FoundLyrics } | null {
+	const activity = vocalActivity(vocals, sampleRate);
+	let best: { lrc: string; found: FoundLyrics; fit: number } | null = null;
+	for (const found of candidates) {
+		const { lrc, fit } = align(found.lrc, activity, found.duration);
+		if (!best || fit > best.fit) best = { lrc, found, fit };
+	}
+	return best && { lrc: best.lrc, found: best.found };
+}
+
+/**
+ * Moves the studio-timed lyrics to match the video's vocals, line by line.
+ * `trackDuration` is the studio track's length in seconds. `fit` is how well
+ * the result matches the singing, per line, to compare versions of the lyrics.
+ */
+function align(lrc: string, activity: Uint8Array, trackDuration: number): { lrc: string; fit: number } {
 	const entries = parseLrc(lrc);
 	const sung = entries.filter((entry) => entry.text);
-	const activity = vocalActivity(vocals, sampleRate);
-	if (sung.length < 3 || activity.length === 0) return formatLrc(entries);
+	if (sung.length < 3 || activity.length === 0) return { lrc: formatLrc(entries), fit: 0 };
 
 	const prefix = new Uint32Array(activity.length + 1);
 	activity.forEach((active, i) => (prefix[i + 1] = prefix[i] + active));
@@ -234,7 +260,7 @@ export function alignLyrics(lrc: string, vocals: Float32Array, sampleRate: numbe
 		unshifted += fit(i, 0);
 		aligned += fit(i, offsets[i]);
 	});
-	if (aligned - unshifted < 0.1 * sung.length) return formatLrc(entries);
+	if (aligned - unshifted < 0.1 * sung.length) return { lrc: formatLrc(entries), fit: unshifted / sung.length };
 
 	// Blank lines (which clear the screen) move with the line before them.
 	const shifted: LrcEntry[] = [];
@@ -247,7 +273,7 @@ export function alignLyrics(lrc: string, vocals: Float32Array, sampleRate: numbe
 		if (time < 0 || (shifted.length > 0 && time <= shifted[shifted.length - 1].time)) continue;
 		shifted.push({ time, text: entry.text });
 	}
-	return formatLrc(shifted);
+	return { lrc: formatLrc(shifted), fit: aligned / sung.length };
 }
 
 function formatTime(seconds: number) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MicOff, Pause, Play } from "lucide-react";
+import { Loader2, MicOff, Pause, Play } from "lucide-react";
 import type { Song } from "../../songs/song";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
 import { setLyricProgress } from "../lyrics/lyricWipe";
@@ -8,21 +8,31 @@ import { usePitch } from "../pitch/usePitch";
 import { SILENCE_THRESHOLD, type PitchListener } from "../pitch/pitchDetector";
 import { frequencyToMidi, midiToFrequency } from "../pitch/notes";
 import { useSongClock } from "../playback/useSongClock";
-import { lineProgress, notesForLyrics } from "../scoring/lyricNotes";
+import { isSung, lineProgress, notesForLyrics } from "../scoring/lyricNotes";
 import { NoteLane } from "../scoring/NoteLane";
 import { createLatencyEstimator } from "../scoring/latency";
 import { createPitchTrail } from "../scoring/pitchTrail";
-import { ScoreScreen } from "../scoring/ScoreScreen";
+import { FinalScore } from "../scoring/FinalScore";
 import { createScorer, type PitchFrame, type ScoreResult } from "../scoring/score";
 import BackButton from "../../components/BackButton";
 import { overlayIconButton, primaryButton } from "../../components/styles";
 import logo from "../../assets/logo.png";
 
-// How far the video may drift from the song clock before it is re-synced.
-const MAX_MEDIA_DRIFT_MS = 250;
+// The video is nudged faster or slower to stay this close to the music, and
+// jumps when it's further off than VIDEO_SEEK_MS (aiming ahead by as long as the
+// last jump took, since it stalls while it loads).
+const VIDEO_IN_SYNC_MS = 40;
+const VIDEO_SEEK_MS = 300;
+const MAX_VIDEO_NUDGE = 0.1;
 // The clock follows the backing track once they're further apart than this. Audio
 // starts a little after play() and can stall to buffer; what's heard is the truth.
 const CLOCK_SYNC_MS = 40;
+// The loading spinner only shows for stalls longer than this, not the moment audio takes to start.
+const SHOW_BUFFERING_AFTER_MS = 400;
+// Before the singing starts (and after long breaks), the first line shows this
+// long before it's sung, with a countdown. Songs whose singing starts sooner get
+// a lead-in of silence first, so there's always time to get ready.
+const COUNTDOWN_MS = 3000;
 // Assumed until the mic reports its latency: speaker plus mic delay.
 const DEFAULT_INPUT_LATENCY_MS = 40;
 const DEFAULT_TOTAL_LATENCY_MS = 120;
@@ -45,6 +55,12 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	const progressRef = useRef<HTMLDivElement>(null);
 	const [started, setStarted] = useState(false);
 	const [currentLine, setCurrentLine] = useState(-1);
+	const [showNextLine, setShowNextLine] = useState(false);
+	/** 3, 2, 1 before singing starts, otherwise null. */
+	const [countdown, setCountdown] = useState<number | null>(null);
+	const [buffering, setBuffering] = useState(false);
+	// Whether the music and video have loaded enough to play through without stopping.
+	const [mediaReady, setMediaReady] = useState(false);
 	// const [liveScore, setLiveScore] = useState(0);
 	// Set when the song ends; `result` is null for songs that can't be scored.
 	const [finished, setFinished] = useState<{ result: ScoreResult | null } | null>(null);
@@ -54,6 +70,11 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	const { getTimeMs, playing, sync } = clock;
 
 	const notes = useMemo(() => notesForLyrics(song.notes ?? [], lines), [song.notes, lines]);
+	// Silence before the music, so the countdown fits before the first line.
+	const leadInMs = useMemo(() => {
+		const first = lines.find(isSung);
+		return first ? Math.max(0, COUNTDOWN_MS - first.time) : 0;
+	}, [lines]);
 	const scorable = notes.length > 0;
 	const scorer = useMemo(() => createScorer(notes), [notes]);
 	// Updated every frame outside React state, so the note lane draws it without re-rendering.
@@ -87,6 +108,27 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		if (reported) latency.setReported(reported.inputMs + reported.outputMs);
 	}, [mic.status, micLatency, latency]);
 
+	// The song can only start once its music and video are loaded, so the video
+	// isn't still loading (and out of sync) while the singer starts.
+	useEffect(() => {
+		const media = [bgmRef.current, song.videoLoops ? null : videoRef.current].filter(
+			(element): element is HTMLMediaElement => element !== null,
+		);
+		const check = () => {
+			// A file that fails to load shouldn't keep the song from starting.
+			const ready = media.every(
+				(element) => element.error !== null || element.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA,
+			);
+			if (ready) setMediaReady(true);
+		};
+		const events = ["canplaythrough", "error"];
+		for (const element of media) for (const event of events) element.addEventListener(event, check);
+		check();
+		return () => {
+			for (const element of media) for (const event of events) element.removeEventListener(event, check);
+		};
+	}, [song.bgmSrc, song.videoSrc, song.videoLoops]);
+
 	/** Song time being heard right now: the clock minus the speaker latency. */
 	const getHeardMs = useCallback(() => {
 		const inputMs = micLatency()?.inputMs ?? DEFAULT_INPUT_LATENCY_MS;
@@ -114,45 +156,93 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	useEffect(() => {
 		if (!playing) return;
 		let frame = 0;
+		let stalledSince: number | null = null;
+		let videoSeekStartedAt: number | null = null;
+		let videoSeekMs = 150;
 		const tick = () => {
 			let timeMs = getTimeMs();
 			const bgm = bgmRef.current;
-			if (bgm && !bgm.paused && !bgm.ended && bgm.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+			if (bgm && timeMs >= 0) {
+				// The backing track is what's heard, so the clock follows it. While it starts
+				// or buffers, the clock waits for it instead of running ahead.
+				if (bgm.paused && !bgm.ended) void bgm.play().catch(() => {});
 				const musicMs = bgm.currentTime * 1000;
-				if (Math.abs(musicMs - timeMs) > CLOCK_SYNC_MS) {
+				const advancing =
+					!bgm.paused && !bgm.seeking && bgm.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
+				if (!advancing || Math.abs(musicMs - timeMs) > CLOCK_SYNC_MS) {
 					sync(musicMs);
 					timeMs = musicMs;
 				}
+				stalledSince = advancing || bgm.ended ? null : (stalledSince ?? performance.now());
 			}
+			setBuffering(stalledSince !== null && performance.now() - stalledSince > SHOW_BUFFERING_AFTER_MS);
 			if (timeMs >= endMs()) {
 				finish();
 				return;
 			}
+
 			const heardMs = getHeardMs();
 			const line = findCurrentLine(lines, heardMs);
-			setCurrentLine(line);
-			setLyricProgress(lyricRef.current, lineProgress(lines, notes, line, heardMs));
+			let shown = line;
+			let count: number | null = null;
+			let showNext = true;
+			if (line === -1 || !isSung(lines[line])) {
+				// An intro or break: show the next line only once it's nearly time to sing it.
+				const next = lines[line + 1];
+				const untilNextMs = next ? next.time - heardMs : Infinity;
+				if (next && isSung(next) && untilNextMs <= COUNTDOWN_MS) {
+					shown = line + 1;
+					// Count down only when there's been room for all of it, not after short pauses.
+					const breakStartMs = line === -1 ? -leadInMs : lines[line].time;
+					if (next.time - breakStartMs >= COUNTDOWN_MS) count = Math.ceil(untilNextMs / 1000);
+				} else {
+					showNext = false;
+				}
+			}
+			setCurrentLine(shown);
+			setShowNextLine(showNext);
+			setCountdown(count);
+			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, heardMs));
 			const songMs = endMs();
-			progressRef.current?.style.setProperty("width", `${Number.isFinite(songMs) ? (100 * timeMs) / songMs : 0}%`);
-			// if (scorable) setLiveScore(scorer.result().score);
+			progressRef.current?.style.setProperty(
+				"width",
+				`${Number.isFinite(songMs) ? (100 * Math.max(0, timeMs)) / songMs : 0}%`,
+			);
 
-			// Without a playing backing track (e.g. after seeking or while it loads), media follows
-			// the clock. A looping background video just plays on its own.
-			for (const media of [song.videoLoops ? null : videoRef.current, bgmRef.current]) {
-				if (media && Math.abs(media.currentTime * 1000 - timeMs) > MAX_MEDIA_DRIFT_MS) {
-					media.currentTime = timeMs / 1000;
+			// The video follows the music, or the clock without a backing track. A looping
+			// background video just plays on its own.
+			const video = song.videoLoops ? null : videoRef.current;
+			if (video && timeMs >= 0) {
+				if (video.paused && !video.ended) void video.play().catch(() => {});
+				if (!video.seeking && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+					if (videoSeekStartedAt !== null) {
+						videoSeekMs = Math.min(2000, performance.now() - videoSeekStartedAt);
+						videoSeekStartedAt = null;
+					}
+					const driftMs = video.currentTime * 1000 - timeMs;
+					if (Math.abs(driftMs) > VIDEO_SEEK_MS) {
+						video.currentTime = (timeMs + videoSeekMs) / 1000;
+						videoSeekStartedAt = performance.now();
+					} else {
+						const nudge = Math.max(-MAX_VIDEO_NUDGE, Math.min(MAX_VIDEO_NUDGE, -driftMs / 1000));
+						video.playbackRate = Math.abs(driftMs) < VIDEO_IN_SYNC_MS ? 1 : 1 + nudge;
+					}
 				}
 			}
 			frame = requestAnimationFrame(tick);
 		};
 		tick();
 		return () => cancelAnimationFrame(frame);
-	}, [playing, getTimeMs, getHeardMs, sync, song.videoLoops, lines, notes, endMs, finish, scorable, scorer]);
+	}, [playing, getTimeMs, getHeardMs, sync, song.videoLoops, lines, notes, endMs, finish, leadInMs]);
 
 	const play = () => {
 		clock.play();
-		void videoRef.current?.play();
-		void bgmRef.current?.play();
+		// Media starts from the click where it can (browsers require one for sound), or
+		// from the clock once a lead-in is over.
+		if (getTimeMs() >= 0) {
+			void videoRef.current?.play();
+			void bgmRef.current?.play();
+		}
 	};
 
 	const pause = () => {
@@ -162,7 +252,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	};
 
 	const rewind = () => {
-		clock.reset();
+		clock.reset(-leadInMs);
 		for (const media of [videoRef.current, bgmRef.current]) {
 			if (!media) continue;
 			media.pause();
@@ -172,6 +262,8 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		trail.clear();
 		// setLiveScore(0);
 		setCurrentLine(-1);
+		setShowNextLine(false);
+		setCountdown(null);
 		progressRef.current?.style.setProperty("width", "0%");
 		setFinished(null);
 	};
@@ -179,6 +271,23 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 
 	const start = () => {
 		setStarted(true);
+		clock.reset(-leadInMs);
+		const bgm = bgmRef.current;
+		if (bgm && leadInMs > 0) {
+			// Plays (silently) and stops again within the click, so the browser lets the
+			// music start on its own once the lead-in is over.
+			bgm.muted = true;
+			void bgm
+				.play()
+				.then(() => {
+					if (getTimeMs() < 0) {
+						bgm.pause();
+						bgm.currentTime = 0;
+					}
+				})
+				.catch(() => {})
+				.finally(() => (bgm.muted = false));
+		}
 		play();
 		// Starts from the same click, which browsers require for mic access.
 		void mic.start();
@@ -215,8 +324,28 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 			)}
 
 			{started && (
-				<div className="absolute inset-x-0 bottom-[16%]">
-					<LyricsDisplay lines={lines} currentLine={currentLine} currentRef={lyricRef} />
+				<div className="absolute inset-x-0 bottom-[16%] flex flex-col items-center gap-4">
+					{countdown !== null && (
+						<p
+							key={countdown}
+							aria-live="assertive"
+							className="animate-pop-in font-display text-7xl leading-none text-brand [filter:drop-shadow(0_2px_8px_rgb(0_0_0/0.8))] md:text-9xl">
+							{countdown}
+						</p>
+					)}
+					<LyricsDisplay
+						lines={lines}
+						currentLine={currentLine}
+						currentRef={lyricRef}
+						showNext={showNextLine}
+					/>
+				</div>
+			)}
+
+			{started && buffering && (
+				<div className="absolute top-16 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink/80 px-4 py-2 text-sm font-medium text-white/80 backdrop-blur">
+					<Loader2 size={16} className="animate-spin" />
+					Loading the song…
 				</div>
 			)}
 
@@ -247,12 +376,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 			)} */}
 
 			{finished && (
-				<ScoreScreen
-					title={song.title}
-					result={finished.result}
-					onReplay={replay}
-					onExit={onExit}
-				/>
+				<FinalScore song={song} result={finished.result} onReplay={replay} onExit={onExit} />
 			)}
 
 			{started ? (
@@ -276,9 +400,17 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 							<h1 className="mt-2 text-5xl md:text-7xl">{song.title}</h1>
 							<p className="mt-2 text-xl text-white/60">{song.artist}</p>
 						</div>
-						<button type="button" onClick={start} className={`${primaryButton} px-10 py-3.5 text-xl`}>
-							<Play size={22} fill="currentColor" />
-							Start singing
+						<button
+							type="button"
+							onClick={start}
+							disabled={!mediaReady}
+							className={`${primaryButton} px-10 py-3.5 text-xl disabled:cursor-wait`}>
+							{mediaReady ? (
+								<Play size={22} fill="currentColor" />
+							) : (
+								<Loader2 size={22} className="animate-spin" />
+							)}
+							{mediaReady ? "Start singing" : "Loading the song…"}
 						</button>
 					</div>
 				</div>

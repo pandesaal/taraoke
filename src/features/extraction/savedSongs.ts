@@ -4,7 +4,7 @@
 // line-by-line alignment were only shifted by one offset.
 import { fetchFile, updateSong, type StoredSong } from "../../songs/library";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
-import { alignLyrics, findSyncedLyrics } from "./fetchLyrics";
+import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
 import { extractNotesInWorker } from "./workerClient";
 
 const SAMPLE_RATE = 44100;
@@ -31,5 +31,5 @@ export async function ensureNotes(song: StoredSong): Promise<StoredSong> {
 export async function resyncLyrics(song: StoredSong): Promise<string | null> {
 	const { mono, sampleRate } = await decodeVocals(song);
 	const found = await findSyncedLyrics(song.title, song.artist, mono.length / sampleRate);
-	return found && alignLyrics(found.lrc, mono, sampleRate, found.duration);
+	return bestAlignedLyrics(found, mono, sampleRate)?.lrc ?? null;
 }
