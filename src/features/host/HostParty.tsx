@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import {
+	Crown,
 	ListMusic,
 	LogOut,
 	Maximize,
@@ -18,6 +19,7 @@ import {
 	SquarePlus,
 	WifiOff,
 } from "lucide-react";
+import { MAX_GUESTS } from "../../../shared/events";
 import { BrandHeader } from "../../components/BrandHeader";
 import { Splash } from "../../components/Splash";
 import { PlaybackProgress } from "../queue/QueueList";
@@ -26,6 +28,8 @@ import { useLobby } from "../lobby/useLobby";
 import { HostStage } from "./HostStage";
 
 const BASE = "/host/party";
+// How long the "couldn't join, party is full" notice stays up.
+const FULL_NOTICE_MS = 8000;
 
 const headerLink = ({ isActive }: { isActive: boolean }) =>
 	`flex size-10 items-center justify-center rounded-full transition ${
@@ -38,6 +42,8 @@ export function HostParty() {
 	const navigate = useNavigate();
 	const stageRef = useRef<HTMLDivElement>(null);
 	const [fullscreen, setFullscreen] = useState(false);
+	// Name of the last person turned away because the party was full, shown for a moment.
+	const [turnedAway, setTurnedAway] = useState<string | null>(null);
 	const onStage = location.pathname === BASE || location.pathname === `${BASE}/`;
 
 	// A new song on stage brings the stage back up.
@@ -45,6 +51,19 @@ export function HostParty() {
 	useEffect(() => {
 		if (currentId) navigate(BASE);
 	}, [currentId, navigate]);
+
+	useEffect(() => {
+		const onFull = (name: string) => setTurnedAway(name);
+		socket.on("room:full", onFull);
+		return () => {
+			socket.off("room:full", onFull);
+		};
+	}, [socket]);
+	useEffect(() => {
+		if (!turnedAway) return;
+		const timer = window.setTimeout(() => setTurnedAway(null), FULL_NOTICE_MS);
+		return () => window.clearTimeout(timer);
+	}, [turnedAway]);
 
 	useEffect(() => {
 		const onChange = () => setFullscreen(document.fullscreenElement !== null);
@@ -93,6 +112,12 @@ export function HostParty() {
 				</button>
 			</BrandHeader>
 
+			{turnedAway && (
+				<p className="flex items-center justify-center gap-2 bg-ink-700 px-4 py-1.5 text-sm">
+					<Crown size={14} className="text-orange" />
+					{turnedAway} couldn't join: the party is full ({MAX_GUESTS}/{MAX_GUESTS}). Premium raises the limit.
+				</p>
+			)}
 			{status === "reconnecting" && (
 				<p className="flex items-center justify-center gap-2 bg-flame px-4 py-1 text-sm">
 					<WifiOff size={14} /> Reconnecting to the party server…

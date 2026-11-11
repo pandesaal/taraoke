@@ -1,6 +1,6 @@
 // The device's party connection, provided by <LobbyProvider> (LobbyProvider.tsx).
 import { createContext, useContext, useEffect } from "react";
-import type { GuestLimit, Player, RoomState, SingerUpdate } from "../../../shared/events";
+import type { JoinErrorCode, PartyMode, Player, RoomState, SingerUpdate } from "../../../shared/events";
 import { socket, type LobbySocket } from "../../lib/socket";
 
 export type LobbyStatus =
@@ -19,13 +19,22 @@ export interface Lobby {
 	/** Why the last party ended for this device, to tell the user. */
 	closedReason: string | null;
 	socket: LobbySocket;
-	createRoom(name: string, guestLimit: GuestLimit): Promise<void>;
+	createRoom(name: string, mode: PartyMode): Promise<void>;
 	joinRoom(pin: string, name: string): Promise<void>;
 	/** Leaves the party (a guest) or ends it for everyone (the host). */
 	leave(): void;
 }
 
 export const LobbyContext = createContext<Lobby | null>(null);
+
+/** Creating or joining failed; `code` says why (e.g. "full", to offer Premium). */
+export class JoinError extends Error {
+	readonly code?: JoinErrorCode;
+	constructor(message: string, code?: JoinErrorCode) {
+		super(message);
+		this.code = code;
+	}
+}
 
 export function useLobby(): Lobby {
 	const lobby = useContext(LobbyContext);

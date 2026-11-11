@@ -1,25 +1,30 @@
-// Create Party, on the Host Display: guest limit and an optional party name.
+// Create Party, on the Host Display: Solo or Group, and an optional party name.
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
-import { Crown, Loader2 } from "lucide-react";
-import { GUEST_LIMITS, PREMIUM_GUEST_LIMIT, type GuestLimit } from "../../../shared/events";
+import { Loader2 } from "lucide-react";
+import { MAX_GUESTS, type PartyMode } from "../../../shared/events";
 import { BrandHeader } from "../../components/BrandHeader";
 import { Splash } from "../../components/Splash";
 import { primaryButton, secondaryButton } from "../../components/styles";
 import { canHost } from "../../lib/device";
-import { PremiumPopup } from "./ui";
 import { useLobby } from "./useLobby";
 
-const LIMIT_LABELS: Record<GuestLimit, string> = { 5: "2-5", 10: "6-10", 20: "11-20" };
+const MODES: { mode: PartyMode; label: string; description: string }[] = [
+	{
+		mode: "group",
+		label: `Group (up to ${MAX_GUESTS})`,
+		description: "Friends join from their phones and sing together or against each other.",
+	},
+	{ mode: "solo", label: "Solo", description: "Just you and your phone. Versus Mode starts off." },
+];
 
 export function CreatePartyPage() {
 	const { status, me, createRoom, closedReason } = useLobby();
 	const navigate = useNavigate();
-	const [guestLimit, setGuestLimit] = useState<GuestLimit>(5);
+	const [mode, setMode] = useState<PartyMode>("group");
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [premium, setPremium] = useState(false);
 
 	if (status === "resuming") return <Splash />;
 	if (me?.role === "host") return <Navigate to="/host/party" replace />;
@@ -30,7 +35,7 @@ export function CreatePartyPage() {
 		setBusy(true);
 		setError(null);
 		try {
-			await createRoom(name, guestLimit);
+			await createRoom(name, mode);
 			navigate("/host/party");
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
@@ -60,33 +65,23 @@ export function CreatePartyPage() {
 				) : (
 					<form onSubmit={(event) => void submit(event)} className="flex flex-col gap-10">
 						<div className="grid gap-10 md:grid-cols-2">
-							<fieldset className="flex flex-col gap-3">
-								<legend className="mb-3 text-lg">How many guests are you expecting?</legend>
-								{GUEST_LIMITS.map((limit) => {
-									const locked = limit === PREMIUM_GUEST_LIMIT;
-									return (
-										<label
-											key={limit}
-											className={`flex w-fit cursor-pointer items-center gap-3 text-lg ${locked ? "text-white/40" : ""}`}>
-											<input
-												type="radio"
-												name="guests"
-												checked={guestLimit === limit}
-												onChange={() => (locked ? setPremium(true) : setGuestLimit(limit))}
-												onClick={() => locked && setPremium(true)}
-												className="size-4 accent-magenta"
-											/>
-											{LIMIT_LABELS[limit]}
-											{locked && <Crown size={16} className="text-orange" />}
-										</label>
-									);
-								})}
-								<button
-									type="button"
-									onClick={() => setPremium(true)}
-									className="w-fit cursor-pointer text-sm text-orange hover:underline">
-									Purchase premium to unlock
-								</button>
+							<fieldset className="flex flex-col gap-4">
+								<legend className="mb-3 text-lg">Who's singing?</legend>
+								{MODES.map((option) => (
+									<label key={option.mode} className="flex w-fit cursor-pointer items-start gap-3">
+										<input
+											type="radio"
+											name="mode"
+											checked={mode === option.mode}
+											onChange={() => setMode(option.mode)}
+											className="mt-1.5 size-4 accent-magenta"
+										/>
+										<span>
+											<span className="block text-lg">{option.label}</span>
+											<span className="block text-sm text-white/60">{option.description}</span>
+										</span>
+									</label>
+								))}
 							</fieldset>
 
 							<label className="flex flex-col gap-3">
@@ -115,8 +110,6 @@ export function CreatePartyPage() {
 					</form>
 				)}
 			</main>
-
-			{premium && <PremiumPopup feature="Parties of 11 to 20 guests" onClose={() => setPremium(false)} />}
 		</div>
 	);
 }

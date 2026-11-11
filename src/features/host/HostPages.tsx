@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Trash2 } from "lucide-react";
+import { MAX_GUESTS } from "../../../shared/events";
 import { joinUrl } from "../../lib/device";
 import { JoinQr } from "../lobby/JoinQr";
 import { PlayerIcon, Toggle } from "../lobby/ui";
@@ -59,7 +60,7 @@ export function HostSettings() {
 
 				<section className="flex flex-col gap-2">
 					<h2 className="font-sans text-base">
-						Participant List ({guests.length}/{room.guestLimit})
+						Participant List ({guests.length}/{room.mode === "solo" ? 1 : MAX_GUESTS})
 					</h2>
 					<div className="rounded-2xl bg-ink-700 p-5">
 						{guests.length === 0 ? (

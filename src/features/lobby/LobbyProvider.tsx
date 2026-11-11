@@ -2,11 +2,11 @@
 // lobby server (server/lobby.ts), keeps the latest RoomState, and reconnects
 // with the saved session after a refresh or a dropped connection.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { GuestLimit, JoinResult, RoomState, Session } from "../../../shared/events";
+import type { JoinResult, PartyMode, RoomState, Session } from "../../../shared/events";
 import { saveSession, savedSession } from "../../lib/device";
 import { startClockSync } from "../../lib/serverClock";
 import { socket } from "../../lib/socket";
-import { LobbyContext, type Lobby, type LobbyStatus } from "./useLobby";
+import { JoinError, LobbyContext, type Lobby, type LobbyStatus } from "./useLobby";
 
 function request(send: (ack: (result: JoinResult) => void) => void) {
 	return new Promise<JoinResult>((resolve) => {
@@ -28,7 +28,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 
 	const settle = useCallback(
 		(result: JoinResult) => {
-			if (!result.ok) throw new Error(result.error);
+			if (!result.ok) throw new JoinError(result.error, result.code);
 			remember(result.session);
 			setRoom(result.state);
 			setClosedReason(null);
@@ -83,8 +83,8 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 	}, [session, remember]);
 
 	const createRoom = useCallback(
-		async (name: string, guestLimit: GuestLimit) =>
-			settle(await request((ack) => socket.emit("room:create", { name, guestLimit }, ack))),
+		async (name: string, mode: PartyMode) =>
+			settle(await request((ack) => socket.emit("room:create", { name, mode }, ack))),
 		[settle],
 	);
 

@@ -23,10 +23,13 @@ export interface QueueItem {
 	addedBy: string;
 }
 
-/** Guest limits a party can be created with. 20 is the locked premium tier. */
-export const GUEST_LIMITS = [5, 10, 20] as const;
-export type GuestLimit = (typeof GUEST_LIMITS)[number];
-export const PREMIUM_GUEST_LIMIT: GuestLimit = 20;
+/**
+ * Solo: one singer, like a karaoke machine at home (Versus starts off). A second
+ * guest joining turns it into a Group party. Group: up to MAX_GUESTS; more needs
+ * Premium (a demo paywall in the prototype).
+ */
+export type PartyMode = "solo" | "group";
+export const MAX_GUESTS = 10;
 
 export type PlaybackStatus = "loading" | "ready" | "playing" | "paused" | "finished";
 
@@ -64,7 +67,7 @@ export interface SongResult {
 export interface RoomState {
 	pin: string;
 	name: string;
-	guestLimit: GuestLimit;
+	mode: PartyMode;
 	/** Versus: individual scores and rankings. Off: one shared score for all. */
 	versus: boolean;
 	players: Player[];
@@ -84,7 +87,12 @@ export interface Session {
 	token: string;
 }
 
-export type JoinResult = { ok: true; state: RoomState; session: Session } | { ok: false; error: string };
+/** Why joining failed. "full": the party has MAX_GUESTS guests, so Premium is offered. */
+export type JoinErrorCode = "not-found" | "full" | "ended";
+
+export type JoinResult =
+	| { ok: true; state: RoomState; session: Session }
+	| { ok: false; error: string; code?: JoinErrorCode };
 
 /** Live update from a singer's phone, about 10 times a second while a song plays. */
 export interface SingerUpdate {
@@ -105,6 +113,8 @@ export interface ServerToClientEvents {
 	"room:state": (state: RoomState) => void;
 	/** The party ended, or this device was removed from it. */
 	"room:closed": (reason: string) => void;
+	/** Sent to the host only: someone couldn't join because the party is full. */
+	"room:full": (name: string) => void;
 	/** Sent to the host only: someone asked to play, pause or restart. */
 	"playback:command": (command: PlaybackCommand) => void;
 	"singer:update": (update: SingerUpdate) => void;
@@ -114,7 +124,7 @@ export interface ClientToServerEvents {
 	/** Server time in ms, for clock sync. */
 	"time:ping": (ack: (serverNow: number) => void) => void;
 
-	"room:create": (options: { name: string; guestLimit: GuestLimit }, ack: (result: JoinResult) => void) => void;
+	"room:create": (options: { name: string; mode: PartyMode }, ack: (result: JoinResult) => void) => void;
 	"room:join": (options: { pin: string; name: string }, ack: (result: JoinResult) => void) => void;
 	"room:resume": (session: Session, ack: (result: JoinResult) => void) => void;
 	"room:leave": () => void;

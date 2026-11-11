@@ -6,9 +6,11 @@ import { Loader2, ScanLine } from "lucide-react";
 import { BrandHeader } from "../../components/BrandHeader";
 import { Splash } from "../../components/Splash";
 import { primaryButton } from "../../components/styles";
+import { MAX_GUESTS } from "../../../shared/events";
 import { saveName, saveRole, savedName } from "../../lib/device";
 import { PIN_LENGTH, PinInput } from "./PinInput";
-import { useLobby } from "./useLobby";
+import { PremiumPopup } from "./ui";
+import { JoinError, useLobby } from "./useLobby";
 
 const field =
 	"w-full rounded-full bg-ink-600 px-5 py-3 text-lg text-white outline-none placeholder:text-white/40 focus:ring-2 focus:ring-magenta";
@@ -21,6 +23,7 @@ export function JoinPage() {
 	const [name, setName] = useState(savedName);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [full, setFull] = useState(false);
 
 	if (status === "resuming") return <Splash />;
 	// Already in this party (e.g. scanned the QR again): carry on.
@@ -41,6 +44,7 @@ export function JoinPage() {
 			navigate("/party");
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
+			if (err instanceof JoinError && err.code === "full") setFull(true);
 		} finally {
 			setBusy(false);
 		}
@@ -92,6 +96,10 @@ export function JoinPage() {
 					</button>
 				</form>
 			</main>
+
+			{full && (
+				<PremiumPopup feature={`Inviting more than ${MAX_GUESTS} guests`} onClose={() => setFull(false)} />
+			)}
 		</div>
 	);
 }

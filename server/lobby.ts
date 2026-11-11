@@ -4,8 +4,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import {
-	GUEST_LIMITS,
-	PREMIUM_GUEST_LIMIT,
+	MAX_GUESTS,
 	type ClientToServerEvents,
 	type JoinResult,
 	type Player,
@@ -22,7 +21,7 @@ const PLAYER_COLORS = ["#fe27d6", "#f67a2b", "#ecf508", "#ff4101", "#fe2e9f", "#
 // A disconnected guest keeps their place (and scores) this long, e.g. while their phone is locked.
 const GUEST_GRACE_MS = 10 * 60_000;
 // A room whose host has gone away is closed after this long.
-const HOST_GRACE_MS = 30 * 60_000;
+const HOST_GRACE_MS = 20 * 60_000;
 const MAX_NAME_LENGTH = 24;
 
 interface Room {
@@ -132,18 +131,15 @@ export function attachLobby(io: LobbyServer) {
 
 		socket.on("room:create", (options, ack) => {
 			if (room) socket.emit("room:closed", "You left the previous party.");
-			const guestLimit = GUEST_LIMITS.includes(options?.guestLimit) ? options.guestLimit : 5;
-			if (guestLimit === PREMIUM_GUEST_LIMIT) {
-				ack({ ok: false, error: "Parties of 11 to 20 need Tara-oke Premium." });
-				return;
-			}
+			const mode = options?.mode === "solo" ? "solo" : "group";
 			const pin = newPin();
 			const created: Room = {
 				state: {
 					pin,
 					name: cleanName(options?.name, `Party ${pin.slice(-3)}`),
-					guestLimit,
-					versus: true,
+					mode,
+					// One singer has no one to compete with.
+					versus: mode === "group",
 					players: [],
 					queue: [],
 					current: null,
@@ -161,21 +157,28 @@ export function attachLobby(io: LobbyServer) {
 		socket.on("room:join", (options, ack) => {
 			const target = rooms.get(String(options?.pin ?? "").trim());
 			if (!target) {
-				ack({ ok: false, error: "There's no party with that PIN. Check the code on the big screen." });
+				ack({ ok: false, code: "not-found", error: "There's no party with that PIN. Check the code on the big screen." });
 				return;
 			}
-			if (guestCount(target) >= target.state.guestLimit) {
-				ack({ ok: false, error: `This party is full (${target.state.guestLimit} guests).` });
+			const name = cleanName(options?.name, `Singer ${guestCount(target) + 1}`);
+			if (guestCount(target) >= MAX_GUESTS) {
+				// The phone offers Premium; the host hears someone was turned away.
+				ack({ ok: false, code: "full", error: `This party is full (${MAX_GUESTS} guests).` });
+				const host = target.state.players.find((p) => p.role === "host");
+				const hostSocket = host && target.sockets.get(host.id);
+				if (hostSocket) io.to(hostSocket).emit("room:full", name);
 				return;
 			}
-			ack(addPlayer(target, cleanName(options?.name, `Singer ${guestCount(target) + 1}`), "singer"));
+			// A second singer turns a Solo party into a Group one.
+			if (target.state.mode === "solo" && guestCount(target) >= 1) target.state.mode = "group";
+			ack(addPlayer(target, name, "singer"));
 		});
 
 		socket.on("room:resume", (session, ack) => {
 			const target = rooms.get(String(session?.pin ?? ""));
 			const who = target?.state.players.find((p) => p.id === session?.playerId);
 			if (!target || !who || target.tokens.get(who.id) !== session?.token) {
-				ack({ ok: false, error: "That party has ended." });
+				ack({ ok: false, code: "ended", error: "That party has ended." });
 				return;
 			}
 			ack(attach(target, who));
