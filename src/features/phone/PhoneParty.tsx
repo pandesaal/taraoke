@@ -1,0 +1,143 @@
+// A Pocket Mic during a party: Discover, Mic (center) and Queue tabs.
+import { useState } from "react";
+import { Link, Navigate, NavLink, Outlet } from "react-router";
+import { ListMusic, Mic, MicOff, Search, Share, WifiOff } from "lucide-react";
+import logo from "../../assets/logo.png";
+import { Splash } from "../../components/Splash";
+import { primaryButton } from "../../components/styles";
+import { joinUrl } from "../../lib/device";
+import { JoinQr } from "../lobby/JoinQr";
+import { Modal } from "../lobby/ui";
+import { useLobby } from "../lobby/useLobby";
+import { NowSinging, UpNext } from "../queue/QueueList";
+import { SongPicker } from "../queue/SongPicker";
+import { PhoneSingerProvider } from "./PhoneSingerProvider";
+
+export function PhoneParty() {
+	const { status, room, me, leave } = useLobby();
+
+	if (status === "resuming") return <Splash />;
+	if (!room || !me) return <Navigate to="/join" replace />;
+	if (me.role === "host") return <Navigate to="/host/party" replace />;
+
+	return (
+		<PhoneSingerProvider>
+			<div className="flex h-svh flex-col">
+				<header className="flex items-center gap-3 bg-white px-4 py-2 text-ink">
+					<Link to="/?pick" aria-label="Tara-oke: change how this device is used">
+						<img src={logo} alt="" className="size-8 rounded-lg" />
+					</Link>
+					<div className="min-w-0 flex-1">
+						<p className="truncate font-semibold">{room.name}</p>
+						<p className="text-xs text-ink/60">
+							Singing as <span style={{ color: me.color }} className="font-bold [text-shadow:0_0_1px_rgb(0_0_0/0.5)]">{me.name}</span> · PIN {room.pin}
+						</p>
+					</div>
+					<button
+						type="button"
+						onClick={() => confirm("Leave the party?") && leave()}
+						className="cursor-pointer rounded-full px-3 py-1 text-sm font-semibold text-orange hover:bg-orange/10">
+						Leave
+					</button>
+				</header>
+				{status === "reconnecting" && (
+					<p className="flex items-center justify-center gap-2 bg-flame px-4 py-1 text-sm">
+						<WifiOff size={14} /> Reconnecting…
+					</p>
+				)}
+				<div className="min-h-0 flex-1 overflow-y-auto">
+					<Outlet />
+				</div>
+				<TabBar />
+			</div>
+		</PhoneSingerProvider>
+	);
+}
+
+function TabBar() {
+	const tab = ({ isActive }: { isActive: boolean }) =>
+		`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs font-medium ${isActive ? "text-magenta" : "text-ink"}`;
+	return (
+		<nav aria-label="Party" className="flex items-end bg-white pb-[env(safe-area-inset-bottom)]">
+			<NavLink to="/party/discover" className={tab}>
+				<Search size={26} strokeWidth={2.5} className="text-orange" />
+				Discover
+			</NavLink>
+			<NavLink to="/party" end className={({ isActive }) => `${tab({ isActive })} -mt-6`}>
+				<span className="flex size-14 items-center justify-center rounded-full bg-brand text-white shadow-lg shadow-pink/30">
+					<Mic size={28} strokeWidth={2.5} />
+				</span>
+				Mic
+			</NavLink>
+			<NavLink to="/party/queue" className={tab}>
+				<ListMusic size={26} strokeWidth={2.5} className="text-orange" />
+				Queue
+			</NavLink>
+		</nav>
+	);
+}
+
+export function PhoneDiscover() {
+	return (
+		<main className="flex flex-col gap-4 p-4">
+			<SongPicker compact />
+		</main>
+	);
+}
+
+export function PhoneQueue() {
+	const { room } = useLobby();
+	const [sharing, setSharing] = useState(false);
+	if (!room) return null;
+	const url = joinUrl(room.pin);
+
+	const share = async () => {
+		if (navigator.share) {
+			try {
+				await navigator.share({ title: `Join ${room.name} on Tara-oke`, url });
+				return;
+			} catch (err) {
+				if (err instanceof DOMException && err.name === "AbortError") return;
+			}
+		}
+		setSharing(true);
+	};
+
+	return (
+		<main className="flex min-h-full flex-col gap-6 pb-6">
+			{room.current ? <NowSinging room={room} /> : <p className="px-4 pt-6 text-white/60">Nothing is playing yet.</p>}
+			<div className="px-4">
+				<UpNext room={room} />
+			</div>
+			<button type="button" onClick={() => void share()} className={`${primaryButton} mx-auto mt-auto`}>
+				Share QR Code <Share size={16} />
+			</button>
+			{sharing && (
+				<Modal title="Invite friends" onClose={() => setSharing(false)}>
+					<JoinQr url={url} pin={room.pin} size={220} />
+				</Modal>
+			)}
+		</main>
+	);
+}
+
+/** Big round mic switch, like the "ON" button in the designs. */
+export function MicButton({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled?: boolean }) {
+	return (
+		<button
+			type="button"
+			onClick={onToggle}
+			disabled={disabled}
+			aria-pressed={on}
+			aria-label={on ? "Turn mic off" : "Turn mic on"}
+			className="flex cursor-pointer flex-col items-center gap-1 disabled:cursor-default disabled:opacity-40">
+			<span
+				className={`flex size-16 items-center justify-center rounded-full shadow-lg transition ${
+					on ? "bg-brand text-white shadow-pink/40" : "bg-ink-600 text-white/60"
+				}`}>
+				{on ? <Mic size={30} strokeWidth={2.5} /> : <MicOff size={30} strokeWidth={2.5} />}
+			</span>
+			<span className="font-display text-lg">{on ? "ON" : "OFF"}</span>
+		</button>
+	);
+}

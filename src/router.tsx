@@ -36,9 +36,18 @@ export const router = createBrowserRouter([
 				],
 			},
 
-			// Pocket Mic: join (from the QR code, /join/:pin).
+			// Pocket Mic: join (from the QR code, /join/:pin), then sing.
 			{ path: "join", Component: JoinPage },
 			{ path: "join/:pin", Component: JoinPage },
+			{
+				path: "party",
+				lazy: async () => ({ Component: (await import("./features/phone/PhoneParty")).PhoneParty }),
+				children: [
+					{ index: true, lazy: async () => ({ Component: (await import("./features/phone/MicPage")).MicPage }) },
+					{ path: "discover", lazy: async () => ({ Component: (await import("./features/phone/PhoneParty")).PhoneDiscover }) },
+					{ path: "queue", lazy: async () => ({ Component: (await import("./features/phone/PhoneParty")).PhoneQueue }) },
+				],
+			},
 
 			// Solo: the songbook and stage on one device, plus adding songs.
 			{

@@ -1,0 +1,49 @@
+// A Pocket Mic's singing state, provided by <PhoneSingerProvider>.
+import { createContext, useContext } from "react";
+import type { Line } from "lrc-file-parser";
+import type { Playback, QueueItem, SingerUpdate } from "../../../shared/events";
+import type { Song } from "../../songs/song";
+import type { MicStatus } from "../pitch/usePitch";
+import type { LatencyEstimator } from "../scoring/latency";
+import type { PitchTrail } from "../scoring/pitchTrail";
+import type { Note } from "../scoring/referenceNotes";
+import type { Scorer } from "../scoring/score";
+
+export interface OtherSinger extends SingerUpdate {
+	receivedAt: number;
+}
+
+export interface PhoneSinger {
+	item: QueueItem | null;
+	playback: Playback | null;
+	/** The song on stage, once its lyrics and notes have loaded. */
+	song: Song | null;
+	lines: Line[];
+	notes: Note[];
+	scorer: Scorer;
+	trail: PitchTrail;
+	latency: LatencyEstimator;
+	/** Song time the host is playing now. */
+	getTimeMs: () => number;
+	/** Song time being heard now, for drawing the singer's pitch against the notes. */
+	getHeardMs: () => number;
+	micOn: boolean;
+	micStatus: MicStatus;
+	toggleMic: () => void;
+	/** This singer's score so far. */
+	score: number;
+	/** Everyone singing this song (including this phone), for the scoreboard. */
+	singers: OtherSinger[];
+	showScreen: boolean;
+	setShowScreen: (show: boolean) => void;
+	showVideo: boolean;
+	setShowVideo: (show: boolean) => void;
+}
+
+export const PhoneSingerContext = createContext<PhoneSinger | null>(null);
+
+export function usePhoneSinger() {
+	const singer = useContext(PhoneSingerContext);
+	if (!singer) throw new Error("usePhoneSinger must be used inside <PhoneSingerProvider>");
+	return singer;
+}

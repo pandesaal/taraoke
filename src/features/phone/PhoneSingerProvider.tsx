@@ -1,0 +1,247 @@
+// A Pocket Mic's singing: follows the host's playback, detects the singer's
+// pitch, scores it against the song's notes and sends live updates (and a
+// final score) to the party. Lives above the phone's tabs, so the mic keeps
+// working while the singer browses songs or the queue.
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	type ReactNode,
+} from "react";
+import type { SingerUpdate } from "../../../shared/events";
+import { playbackTimeMs } from "../../lib/serverClock";
+import { getSong, toPlayableSong } from "../../songs/library";
+import type { Song } from "../../songs/song";
+import { useLyrics } from "../lyrics/useLyrics";
+import { SILENCE_THRESHOLD, type PitchListener } from "../pitch/pitchDetector";
+import { frequencyToMidi, midiToFrequency } from "../pitch/notes";
+import { usePitch } from "../pitch/usePitch";
+import { createLatencyEstimator } from "../scoring/latency";
+import { notesForLyrics } from "../scoring/lyricNotes";
+import { createPitchTrail } from "../scoring/pitchTrail";
+import { createScorer } from "../scoring/score";
+import { useLobby, useSingerUpdates } from "../lobby/useLobby";
+import { PhoneSingerContext, type OtherSinger, type PhoneSinger } from "./usePhoneSinger";
+
+// Live updates go out this often.
+const UPDATE_MS = 100;
+// Assumed until the mic reports its own: the host's speakers plus this phone's mic.
+const DEFAULT_TOTAL_LATENCY_MS = 150;
+const DEFAULT_INPUT_LATENCY_MS = 40;
+// The host's speakers, which this phone can't measure.
+const HOST_OUTPUT_LATENCY_MS = 60;
+// Singing for at least this long counts as having sung the song.
+const SANG_MS = 1500;
+const STALE_SINGER_MS = 5000;
+
+export function PhoneSingerProvider({ children }: { children: ReactNode }) {
+	const { room, me, socket } = useLobby();
+	const item = room?.current ?? null;
+	const playback = room?.playback ?? null;
+	const [loaded, setLoaded] = useState<{ itemId: string; song: Song } | null>(null);
+	const [micWanted, setMicWanted] = useState(false);
+	const [liveScore, setLiveScore] = useState({ itemId: "", score: 0 });
+	const [singers, setSingers] = useState<OtherSinger[]>([]);
+	const [showScreen, setShowScreen] = useState(true);
+	const [showVideo, setShowVideo] = useState(true);
+
+	// The song loads once the host has it ready (with up-to-date notes).
+	// Keyed on the ids: the room state (and so `item`) is a new object on every update.
+	const itemId = item?.id;
+	const songId = item?.songId;
+	const songReady = Boolean(playback && playback.status !== "loading");
+	useEffect(() => {
+		if (!itemId || !songId || !songReady || loaded?.itemId === itemId) return;
+		let cancelled = false;
+		getSong(songId).then(
+			(stored) => !cancelled && setLoaded({ itemId, song: toPlayableSong(stored) }),
+			(err) => console.error("Couldn't load the song:", err),
+		);
+		return () => {
+			cancelled = true;
+		};
+	}, [itemId, songId, songReady, loaded?.itemId]);
+
+	const song = item && loaded?.itemId === item.id ? loaded.song : null;
+	const lines = useLyrics(song?.lrc ?? "", song?.notes);
+	const notes = useMemo(() => notesForLyrics(song?.notes ?? [], lines), [song?.notes, lines]);
+	const scorer = useMemo(() => createScorer(notes), [notes]);
+	const latency = useMemo(() => createLatencyEstimator(notes, DEFAULT_TOTAL_LATENCY_MS), [notes]);
+	const trail = useMemo(() => createPitchTrail(), []);
+
+	const playbackRef = useRef(playback);
+	const micOnRef = useRef(false);
+	useEffect(() => {
+		playbackRef.current = playback;
+	}, [playback]);
+
+	// What this phone did for the song on stage.
+	const sung = useRef({
+		itemId: "",
+		scorer,
+		sangMs: 0,
+		lastTimeMs: 0,
+		midi: null as number | null,
+		joined: false,
+		finalSent: false,
+	});
+
+	// A new song (or none): send the score so far for a song that was skipped, then start fresh.
+	const songItemId = song ? item?.id ?? "" : "";
+	useEffect(() => {
+		const previous = sung.current;
+		if (previous.itemId && previous.itemId !== songItemId && previous.joined && !previous.finalSent) {
+			socket.emit("singer:final", {
+				queueItemId: previous.itemId,
+				score: previous.scorer.resultUntil(previous.lastTimeMs).score,
+				sang: previous.sangMs >= SANG_MS,
+			});
+		}
+		trail.clear();
+		sung.current = { itemId: songItemId, scorer, sangMs: 0, lastTimeMs: 0, midi: null, joined: false, finalSent: false };
+	}, [songItemId, scorer, trail, socket]);
+
+	const getTimeMs = useCallback(() => (playbackRef.current ? playbackTimeMs(playbackRef.current) : 0), []);
+
+	const handlePitch = useCallback<PitchListener>(
+		(reading, volume) => {
+			const pb = playbackRef.current;
+			if (!micOnRef.current || !pb || pb.status !== "playing" || !sung.current.itemId) return;
+			const clockMs = getTimeMs();
+			const midi = reading && frequencyToMidi(reading.frequency);
+			latency.add(clockMs, midi);
+			const timeMs = clockMs - latency.totalMs();
+			trail.add(timeMs, midi, volume > SILENCE_THRESHOLD);
+			const point = trail.latestSung();
+			const current = point?.timeMs === timeMs ? point.midi : null;
+			scorer.addFrame({ timeMs, frequency: current === null ? null : midiToFrequency(current) });
+			const s = sung.current;
+			if (current !== null && s.lastTimeMs) s.sangMs += Math.min(100, Math.max(0, timeMs - s.lastTimeMs));
+			s.lastTimeMs = timeMs;
+			s.midi = current;
+			s.joined = true;
+		},
+		[getTimeMs, latency, trail, scorer],
+	);
+	const mic = usePitch(handlePitch);
+	// Stable functions, unlike the object around them.
+	const { latency: micLatency, start: startMic, stop: stopMic } = mic;
+	// On while wanted, unless the mic failed (then the next tap tries again).
+	const micOn = micWanted && mic.status !== "denied" && mic.status !== "error";
+	useEffect(() => {
+		micOnRef.current = micOn;
+	}, [micOn]);
+
+	useEffect(() => {
+		const reported = mic.status === "listening" ? micLatency() : null;
+		if (reported) latency.setReported(reported.inputMs + HOST_OUTPUT_LATENCY_MS);
+	}, [mic.status, micLatency, latency]);
+
+	const getHeardMs = useCallback(() => {
+		const inputMs = micLatency()?.inputMs ?? DEFAULT_INPUT_LATENCY_MS;
+		return getTimeMs() - Math.max(0, latency.totalMs() - inputMs);
+	}, [getTimeMs, micLatency, latency]);
+
+	const toggleMic = useCallback(() => {
+		if (micOn) {
+			stopMic();
+			setMicWanted(false);
+		} else {
+			// From the tap, which browsers require for mic access.
+			stopMic();
+			void startMic();
+			setMicWanted(true);
+		}
+	}, [micOn, startMic, stopMic]);
+
+	const sendFinal = useCallback(
+		(itemId: string, finalScore: number) => {
+			const s = sung.current;
+			if (s.itemId !== itemId || !s.joined || s.finalSent) return;
+			s.finalSent = true;
+			socket.emit("singer:final", { queueItemId: itemId, score: finalScore, sang: s.sangMs >= SANG_MS });
+		},
+		[socket],
+	);
+
+	// Live updates while the song plays.
+	useEffect(() => {
+		if (!itemId || !song || playback?.status !== "playing") return;
+		const timer = window.setInterval(() => {
+			const s = sung.current;
+			if (!micOnRef.current && !s.joined) return;
+			const live = scorer.resultUntil(getTimeMs() - latency.totalMs()).score;
+			setLiveScore({ itemId, score: live });
+			socket.emit("singer:update", {
+				queueItemId: itemId,
+				timeMs: s.lastTimeMs,
+				midi: micOnRef.current ? s.midi : null,
+				score: live,
+				sang: s.sangMs >= SANG_MS,
+				micOn: micOnRef.current,
+			});
+		}, UPDATE_MS);
+		return () => window.clearInterval(timer);
+	}, [itemId, song, playback?.status, scorer, latency, getTimeMs, socket]);
+
+	// The final score, when the song ends.
+	useEffect(() => {
+		if (itemId && playback?.status === "finished") sendFinal(itemId, scorer.result().score);
+	}, [itemId, playback?.status, scorer, sendFinal]);
+
+	// Everyone else's live scores.
+	const others = useRef(new Map<string, OtherSinger>());
+	const onSinger = useCallback((update: SingerUpdate) => {
+		others.current.set(update.playerId, { ...update, receivedAt: performance.now() });
+	}, []);
+	useSingerUpdates(onSinger);
+	useEffect(() => {
+		const timer = window.setInterval(() => {
+			const now = performance.now();
+			const mine: OtherSinger | null =
+				me && itemId && (micOnRef.current || sung.current.joined)
+					? {
+							playerId: me.id,
+							queueItemId: itemId,
+							timeMs: 0,
+							midi: null,
+							score: scorer.resultUntil(getTimeMs() - latency.totalMs()).score,
+							sang: sung.current.sangMs >= SANG_MS,
+							micOn: micOnRef.current,
+							receivedAt: now,
+						}
+					: null;
+			const list = [...others.current.values()].filter(
+				(s) => s.queueItemId === itemId && s.playerId !== me?.id && (s.micOn || s.sang) && now - s.receivedAt < STALE_SINGER_MS,
+			);
+			setSingers(mine ? [mine, ...list] : list);
+		}, 250);
+		return () => window.clearInterval(timer);
+	}, [me, itemId, scorer, getTimeMs, latency]);
+
+	const value: PhoneSinger = {
+		item,
+		playback,
+		song,
+		lines,
+		notes,
+		scorer,
+		trail,
+		latency,
+		getTimeMs,
+		getHeardMs,
+		micOn,
+		micStatus: mic.status,
+		toggleMic,
+		score: liveScore.itemId === songItemId ? liveScore.score : 0,
+		singers,
+		showScreen,
+		setShowScreen,
+		showVideo,
+		setShowVideo,
+	};
+
+	return <PhoneSingerContext.Provider value={value}>{children}</PhoneSingerContext.Provider>;
+}

@@ -58,6 +58,8 @@ export interface Scorer {
 	/** Fraction (0 to 1) of note `index` sung in tune so far, for drawing. */
 	noteProgress(index: number): number;
 	result(): ScoreResult;
+	/** Score over only the notes that have started by `timeMs`, for a live score mid-song. */
+	resultUntil(timeMs: number): ScoreResult;
 	reset(): void;
 }
 
@@ -80,6 +82,21 @@ export function createScorer(notes: Note[]): Scorer {
 
 	const duration = (i: number) => notes[i].endMs - notes[i].startMs;
 	const progress = (i: number) => Math.min(1, sungMs[i] / (duration(i) * FULL_NOTE_RATIO));
+
+	/** Score over the first `count` notes, out of `outOfMs` of singing. */
+	const resultOf = (count: number, outOfMs: number): ScoreResult => {
+		let matchedMs = 0;
+		let notesHit = 0;
+		for (let i = 0; i < count; i++) {
+			matchedMs += progress(i) * duration(i);
+			if (progress(i) >= NOTE_HIT_RATIO) notesHit++;
+		}
+		return {
+			score: outOfMs > 0 ? Math.round(100 * Math.min(1, matchedMs / outOfMs) ** SCORE_CURVE) : 0,
+			notesHit,
+			totalNotes: count,
+		};
+	};
 
 	return {
 		addFrame({ timeMs, frequency }) {
@@ -105,17 +122,18 @@ export function createScorer(notes: Note[]): Scorer {
 		},
 		noteProgress: progress,
 		result() {
-			let matchedMs = 0;
-			let notesHit = 0;
-			for (let i = 0; i < notes.length; i++) {
-				matchedMs += progress(i) * duration(i);
-				if (progress(i) >= NOTE_HIT_RATIO) notesHit++;
+			return resultOf(notes.length, totalMs);
+		},
+		resultUntil(timeMs) {
+			const count = firstNoteEndingAfter(notes, timeMs);
+			// Notes already under way count for the part that's been sung.
+			let started = count;
+			let startedMs = 0;
+			for (let i = 0; i < count; i++) startedMs += duration(i);
+			for (; started < notes.length && notes[started].startMs < timeMs; started++) {
+				startedMs += Math.min(duration(started), timeMs - notes[started].startMs);
 			}
-			return {
-				score: totalMs > 0 ? Math.round(100 * (matchedMs / totalMs) ** SCORE_CURVE) : 0,
-				notesHit,
-				totalNotes: notes.length,
-			};
+			return resultOf(started, startedMs);
 		},
 		reset() {
 			sungMs.fill(0);

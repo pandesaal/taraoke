@@ -1,0 +1,212 @@
+// The Pocket Mic's main tab: the mic switch, your score, and (unless hidden) a
+// second screen with the video, notes, lyrics and scoreboard.
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
+import { Eye, EyeOff, Film, Loader2, Pause, Play, TriangleAlert } from "lucide-react";
+import { primaryButton } from "../../components/styles";
+import { LyricsDisplay } from "../lyrics/LyricsDisplay";
+import { setLyricProgress } from "../lyrics/lyricWipe";
+import { findCurrentLine } from "../lyrics/useLyrics";
+import { isSung, lineProgress } from "../scoring/lyricNotes";
+import { NoteLane } from "../scoring/NoteLane";
+import { PlayerIcon, Toggle } from "../lobby/ui";
+import { useLobby } from "../lobby/useLobby";
+import { MicButton } from "./PhoneParty";
+import { useFollowVideo } from "./useFollowVideo";
+import { usePhoneSinger, type OtherSinger } from "./usePhoneSinger";
+
+export function MicPage() {
+	const { room, socket } = useLobby();
+	const singer = usePhoneSinger();
+	const { item, playback, song, micOn, toggleMic, micStatus, score, showScreen, setShowScreen, showVideo, setShowVideo } = singer;
+	if (!room) return null;
+
+	const command = (c: "play" | "pause") => socket.emit("playback:command", c);
+	const micProblem = micStatus === "denied" || micStatus === "error";
+	const playing = playback?.status === "playing";
+	const onStage = song && playback && ["playing", "paused", "finished"].includes(playback.status);
+
+	return (
+		<div className="flex min-h-full flex-col">
+			{!item ? (
+				<div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+					<p className="text-2xl">No song on yet</p>
+					<p className="text-white/60">Pick one from Discover and it'll start on the big screen.</p>
+					<Link to="/party/discover" className={primaryButton}>
+						Discover songs
+					</Link>
+				</div>
+			) : !onStage ? (
+				<div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+					<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">Up next</p>
+					<p className="text-4xl">{item.title}</p>
+					<p className="text-white/60">{item.artist}</p>
+					{playback?.status === "ready" ? (
+						<button type="button" onClick={() => command("play")} className={primaryButton}>
+							<Play size={18} fill="currentColor" /> Start now
+						</button>
+					) : (
+						<p className="flex items-center gap-2 text-white/60">
+							<Loader2 size={16} className="animate-spin" /> Getting the song ready…
+						</p>
+					)}
+					{!micOn && <p className="text-sm text-white/60">Turn your mic on below to sing along.</p>}
+				</div>
+			) : showScreen ? (
+				<SecondScreen showVideo={showVideo} />
+			) : (
+				<div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+					<p className="truncate text-2xl">{item.title}</p>
+					<p className="text-white/60">Watch the big screen!</p>
+				</div>
+			)}
+
+			<div className="sticky bottom-0 flex flex-col gap-3 bg-ink-900/95 px-4 pt-3 pb-4 backdrop-blur">
+				{micProblem && (
+					<p className="flex items-center gap-2 text-sm text-pink">
+						<TriangleAlert size={16} className="shrink-0" />
+						{location.protocol === "https:" || location.hostname === "localhost"
+							? "Couldn't use the mic. Allow microphone access for this site and try again."
+							: "Phones only allow the mic on secure (https://) pages. Open the party through an HTTPS link."}
+					</p>
+				)}
+				<div className="flex items-center justify-between gap-3">
+					<div className="flex w-24 flex-col">
+						<span className="text-xs text-white/60">Your score</span>
+						<span className="font-display text-3xl text-brand tabular-nums">{onStage && micOn ? score : "–"}</span>
+					</div>
+					<MicButton on={micOn} onToggle={toggleMic} />
+					<div className="flex w-24 justify-end">
+						{onStage && playback?.status !== "finished" && (
+							<button
+								type="button"
+								onClick={() => command(playing ? "pause" : "play")}
+								aria-label={playing ? "Pause" : "Play"}
+								className="flex size-11 cursor-pointer items-center justify-center rounded-full border border-white/25 text-white/85 transition hover:border-white hover:text-white">
+								{playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+							</button>
+						)}
+					</div>
+				</div>
+				{onStage && (
+					<div className="flex items-center justify-center gap-6 text-sm text-white/70">
+						<label className="flex items-center gap-2">
+							{showScreen ? <Eye size={16} /> : <EyeOff size={16} />} Screen
+							<Toggle label="Show the lyrics and notes on this phone" checked={showScreen} onChange={setShowScreen} />
+						</label>
+						{showScreen && (
+							<label className="flex items-center gap-2">
+								<Film size={16} /> Video
+								<Toggle label="Show the video on this phone" checked={showVideo} onChange={setShowVideo} />
+							</label>
+						)}
+					</div>
+				)}
+			</div>
+		</div>
+	);
+}
+
+function SecondScreen({ showVideo }: { showVideo: boolean }) {
+	const { room } = useLobby();
+	const { song, playback, lines, notes, scorer, trail, getTimeMs, getHeardMs, singers } = usePhoneSinger();
+	const lyricRef = useRef<HTMLParagraphElement>(null);
+	const [currentLine, setCurrentLine] = useState(-1);
+	const [showNext, setShowNext] = useState(false);
+	const playing = playback?.status === "playing";
+	const videoRef = useFollowVideo(getTimeMs, playing, showVideo && !song?.videoLoops);
+
+	// Follow the host's clock for the lyrics.
+	useEffect(() => {
+		let frame = 0;
+		const tick = () => {
+			const heardMs = getHeardMs();
+			const line = findCurrentLine(lines, heardMs);
+			let shown = line;
+			let next = true;
+			if (line === -1 || !isSung(lines[line])) {
+				const upcoming = lines[line + 1];
+				if (upcoming && isSung(upcoming) && upcoming.time - heardMs <= 3000) shown = line + 1;
+				else next = false;
+			}
+			setCurrentLine(shown);
+			setShowNext(next);
+			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, heardMs));
+			frame = requestAnimationFrame(tick);
+		};
+		tick();
+		return () => cancelAnimationFrame(frame);
+	}, [getHeardMs, lines, notes]);
+
+	if (!room || !song) return null;
+
+	return (
+		<div className="relative flex flex-1 flex-col">
+			<div className="relative aspect-video w-full overflow-hidden bg-ink-950">
+				{showVideo && song.videoSrc && (
+					<video
+						ref={videoRef}
+						src={song.videoSrc}
+						loop={song.videoLoops}
+						autoPlay={song.videoLoops}
+						muted
+						playsInline
+						preload="auto"
+						className="absolute inset-0 h-full w-full object-cover"
+					/>
+				)}
+				<div className="absolute inset-0 bg-linear-to-b from-ink/60 via-transparent to-ink/80" />
+				{notes.length > 0 && (
+					<div className="absolute inset-x-0 top-1 h-[55%]">
+						<NoteLane notes={notes} scorer={scorer} getTimeMs={getHeardMs} trail={trail} />
+					</div>
+				)}
+				<div className="absolute inset-x-0 bottom-2 [&_p:first-child]:text-2xl [&_p:last-child]:text-base">
+					<LyricsDisplay lines={lines} currentLine={currentLine} currentRef={lyricRef} showNext={showNext} />
+				</div>
+				{playback?.status === "paused" && (
+					<span className="absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-ink/80 px-3 py-1 text-sm">Paused</span>
+				)}
+			</div>
+			<Scoreboard singers={singers} versus={room.versus} />
+		</div>
+	);
+}
+
+function Scoreboard({ singers, versus }: { singers: OtherSinger[]; versus: boolean }) {
+	const { room } = useLobby();
+	if (!room || singers.length === 0) return null;
+	const player = (id: string) => room.players.find((p) => p.id === id);
+
+	if (!versus) {
+		const sang = singers.filter((s) => s.sang);
+		const team = sang.length ? Math.round(sang.reduce((sum, s) => sum + s.score, 0) / sang.length) : null;
+		return (
+			<div className="flex items-center justify-between px-5 py-4">
+				<h2 className="text-2xl">Team score</h2>
+				<span className="font-display text-4xl text-brand tabular-nums">{team ?? "–"}</span>
+			</div>
+		);
+	}
+
+	return (
+		<div className="px-5 py-4">
+			<h2 className="mb-2 text-2xl">Scoreboard</h2>
+			<ol className="flex flex-col gap-1.5">
+				{[...singers]
+					.sort((a, b) => b.score - a.score)
+					.map((s) => {
+						const who = player(s.playerId);
+						if (!who) return null;
+						return (
+							<li key={s.playerId} className="flex items-center gap-2">
+								<PlayerIcon player={who} size={22} />
+								<span className={`flex-1 truncate ${s.micOn ? "" : "text-white/40"}`}>{who.name}</span>
+								<span className="font-mono tabular-nums">{s.score}</span>
+							</li>
+						);
+					})}
+			</ol>
+		</div>
+	);
+}
