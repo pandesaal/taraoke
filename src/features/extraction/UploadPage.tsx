@@ -128,8 +128,6 @@ export function UploadPage() {
 		}
 	};
 
-	if (playing) return <KaraokeStage song={playing} onExit={stop} />;
-
 	return (
 		<main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 md:py-14">
 			<header>
@@ -219,6 +217,9 @@ export function UploadPage() {
 					/>
 				</>
 			)}
+
+			{/* Over the page rather than instead of it, so lyric edits are still there after the song. */}
+			{playing && <KaraokeStage song={playing} onExit={stop} />}
 		</main>
 	);
 }

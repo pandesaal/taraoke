@@ -112,8 +112,6 @@ export function SongbookPage() {
 		}
 	};
 
-	if (playing) return <KaraokeStage song={playing} onExit={stop} />;
-
 	const songs = library ?? [];
 	const search = query.trim().toLowerCase();
 	const shown = search
@@ -199,7 +197,12 @@ export function SongbookPage() {
 							</button>
 							<button
 								type="button"
-								onClick={() => !isDemoSong(song) && void play(song)}
+								onClick={() => {
+									if (isDemoSong(song)) return;
+									// Singing from the list is done with editing; the editor's own Play keeps it open.
+									setEditing(null);
+									void play(song);
+								}}
 								disabled={preparing !== null}
 								aria-label={`Play ${song.title}`}
 								title={preparing === song.id ? "Finding notes for scoring…" : "Sing it"}
@@ -231,6 +234,9 @@ export function SongbookPage() {
 					onPlay={(lrc) => void play(editing, lrc)}
 				/>
 			)}
+
+			{/* Over the page rather than instead of it, so the page is as it was after the song. */}
+			{playing && <KaraokeStage song={playing} onExit={stop} />}
 		</main>
 	);
 }

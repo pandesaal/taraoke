@@ -108,6 +108,15 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		if (reported) latency.setReported(reported.inputMs + reported.outputMs);
 	}, [mic.status, micLatency, latency]);
 
+	// The stage covers the page it's opened from; keep that page from scrolling underneath.
+	useEffect(() => {
+		const previous = document.body.style.overflow;
+		document.body.style.overflow = "hidden";
+		return () => {
+			document.body.style.overflow = previous;
+		};
+	}, []);
+
 	// The song can only start once its music and video are loaded, so the video
 	// isn't still loading (and out of sync) while the singer starts.
 	useEffect(() => {
