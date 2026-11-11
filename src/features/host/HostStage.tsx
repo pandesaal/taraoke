@@ -1,0 +1,592 @@
+// The Host Display's karaoke stage. Plays the song on stage (video + backing
+// track), owns its playback and reports it to the server, which everyone else
+// follows. The host takes no mic input: singers' phones send their pitch and
+// scores, shown here as the scoreboard (Versus) or one team score (Normal).
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
+import { Crown, Loader2, Play, Volume2 } from "lucide-react";
+import type { PlaybackStatus, QueueItem, RoomState, SingerUpdate } from "../../../shared/events";
+import { primaryButton } from "../../components/styles";
+import { NOTES_VERSION } from "../scoring/referenceNotes";
+import { ensureNotes } from "../extraction/savedSongs";
+import { getSong, toPlayableSong } from "../../songs/library";
+import type { Song } from "../../songs/song";
+import { LyricsDisplay } from "../lyrics/LyricsDisplay";
+import { setLyricProgress } from "../lyrics/lyricWipe";
+import { findCurrentLine, useLyrics } from "../lyrics/useLyrics";
+import { midiToFrequency } from "../pitch/notes";
+import { useSongClock } from "../playback/useSongClock";
+import { isSung, lineProgress, notesForLyrics } from "../scoring/lyricNotes";
+import { NoteLane } from "../scoring/NoteLane";
+import { createPitchTrail } from "../scoring/pitchTrail";
+import { createScorer } from "../scoring/score";
+import { JoinQr } from "../lobby/JoinQr";
+import { PlayerIcon } from "../lobby/ui";
+import { useLobby, useSingerUpdates } from "../lobby/useLobby";
+import { joinUrl } from "../../lib/device";
+
+// See KaraokeStage for what these do; the host keeps media in sync the same way.
+const VIDEO_IN_SYNC_MS = 40;
+const VIDEO_SEEK_MS = 300;
+const MAX_VIDEO_NUDGE = 0.1;
+const CLOCK_SYNC_MS = 40;
+const SHOW_BUFFERING_AFTER_MS = 400;
+const COUNTDOWN_MS = 3000;
+const SILENT_SONG_TAIL_MS = 4000;
+// Playback is re-reported this often while playing, so devices correct any drift.
+const HEARTBEAT_MS = 2000;
+// Once a song is ready, it starts on its own after this long unless someone starts it sooner.
+const AUTO_START_S = 10;
+// The results stay up this long before the next song comes on.
+const RESULTS_MS = 12_000;
+// The scoreboard redraws this often, rather than on every singer update.
+const SCOREBOARD_REFRESH_MS = 250;
+// Singers who haven't sent an update for this long have dropped off the live scoreboard.
+const SINGER_STALE_MS = 5000;
+
+type LiveSinger = SingerUpdate & { receivedAt: number };
+
+/** Loads the song on stage (finding its notes first if they're outdated) and plays it. */
+export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement> }) {
+	const { room } = useLobby();
+	const item = room?.current ?? null;
+	const [loaded, setLoaded] = useState<{ itemId: string; song: Song } | null>(null);
+	const [failed, setFailed] = useState<{ itemId: string; message: string } | null>(null);
+	const error = failed && failed.itemId === item?.id ? failed.message : null;
+
+	// Keyed on the ids: the room state (and so `item`) is a new object on every update.
+	const itemId = item?.id;
+	const songId = item?.songId;
+	useEffect(() => {
+		if (!itemId || !songId) return;
+		let cancelled = false;
+		(async () => {
+			let stored = await getSong(songId);
+			if (stored.notesVersion !== NOTES_VERSION) {
+				// Done here once, so phones never have to.
+				stored = await ensureNotes(stored).catch((err) => {
+					console.error("Couldn't find the song's notes:", err);
+					return stored;
+				});
+			}
+			if (!cancelled) setLoaded({ itemId, song: toPlayableSong(stored) });
+		})().catch((err) => {
+			if (!cancelled) setFailed({ itemId, message: err instanceof Error ? err.message : String(err) });
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [itemId, songId]);
+
+	return (
+		<div ref={containerRef} className="relative h-full w-full overflow-hidden bg-ink-900">
+			{!room || !item ? (
+				room && <IdleStage room={room} />
+			) : loaded?.itemId === item.id ? (
+				<SongStage key={item.id} item={item} song={loaded.song} room={room} />
+			) : (
+				<div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+					{error ? (
+						<p className="text-pink">Couldn't load "{item.title}": {error}</p>
+					) : (
+						<>
+							<Loader2 size={36} className="animate-spin text-orange" />
+							<p className="text-xl">Getting "{item.title}" ready…</p>
+						</>
+					)}
+				</div>
+			)}
+		</div>
+	);
+}
+
+/** Nothing on stage: invite people to join and queue songs. */
+function IdleStage({ room }: { room: RoomState }) {
+	return (
+		<div className="flex h-full flex-col items-center justify-center gap-6 p-6 text-center">
+			<div>
+				<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">{room.name}</p>
+				<h2 className="mt-2 text-4xl md:text-5xl">Scan to join the party</h2>
+			</div>
+			<JoinQr url={joinUrl(room.pin)} pin={room.pin} size={220} />
+			<p className="text-white/60">Add songs from your phone or from Discover to start singing.</p>
+		</div>
+	);
+}
+
+interface SongStageProps {
+	item: QueueItem;
+	song: Song;
+	room: RoomState;
+}
+
+function SongStage({ item, song, room }: SongStageProps) {
+	const { socket } = useLobby();
+	const videoRef = useRef<HTMLVideoElement>(null);
+	const bgmRef = useRef<HTMLAudioElement>(null);
+	const lyricRef = useRef<HTMLParagraphElement>(null);
+	const [status, setStatus] = useState<PlaybackStatus>("loading");
+	const [currentLine, setCurrentLine] = useState(-1);
+	const [showNextLine, setShowNextLine] = useState(false);
+	const [countdown, setCountdown] = useState<number | null>(null);
+	const [buffering, setBuffering] = useState(false);
+	const [needsClick, setNeedsClick] = useState(false);
+	const [autoStartIn, setAutoStartIn] = useState(AUTO_START_S);
+
+	const lines = useLyrics(song.lrc, song.notes);
+	// Its functions are stable; the object around them isn't, so it's never a dependency.
+	const { getTimeMs, playing, sync, play: playClock, pause: pauseClock, reset: resetClock } = useSongClock();
+	const notes = useMemo(() => notesForLyrics(song.notes ?? [], lines), [song.notes, lines]);
+	const leadInMs = useMemo(() => {
+		const first = lines.find(isSung);
+		return first ? Math.max(0, COUNTDOWN_MS - first.time) : 0;
+	}, [lines]);
+	// Fed with every singer's pitch, so notes light up when anyone hits them.
+	const scorer = useMemo(() => createScorer(notes), [notes]);
+	const trail = useMemo(() => createPitchTrail(), []);
+
+	const endMs = useCallback(() => {
+		const media = song.bgmSrc ? bgmRef.current : song.videoSrc && !song.videoLoops ? videoRef.current : null;
+		if (media) return Number.isFinite(media.duration) ? media.duration * 1000 : Infinity;
+		const lastLyric = lines[lines.length - 1]?.time ?? 0;
+		const lastNote = notes[notes.length - 1]?.endMs ?? 0;
+		return Math.max(lastLyric, lastNote) + SILENT_SONG_TAIL_MS;
+	}, [song.bgmSrc, song.videoSrc, song.videoLoops, lines, notes]);
+
+	const report = useCallback(
+		(next: PlaybackStatus) => {
+			const duration = endMs();
+			socket.emit("playback:report", {
+				status: next,
+				positionMs: getTimeMs(),
+				at: 0,
+				rate: 1,
+				durationMs: Number.isFinite(duration) ? duration : null,
+			});
+		},
+		[socket, getTimeMs, endMs],
+	);
+
+	const changeStatus = useCallback(
+		(next: PlaybackStatus) => {
+			setStatus(next);
+			report(next);
+		},
+		[report],
+	);
+
+	// Ready once the music and video can play through.
+	useEffect(() => {
+		const media = [bgmRef.current, song.videoLoops ? null : videoRef.current].filter(
+			(element): element is HTMLMediaElement => element !== null,
+		);
+		const check = () => {
+			const ready = media.every(
+				(element) => element.error !== null || element.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA,
+			);
+			if (ready) setStatus((current) => (current === "loading" ? "ready" : current));
+		};
+		for (const element of media) for (const event of ["canplaythrough", "error"]) element.addEventListener(event, check);
+		check();
+		return () => {
+			for (const element of media) for (const event of ["canplaythrough", "error"]) element.removeEventListener(event, check);
+		};
+	}, [song.bgmSrc, song.videoSrc, song.videoLoops]);
+
+	// Tell everyone once it's ready to start.
+	useEffect(() => {
+		if (status === "ready") report("ready");
+	}, [status, report]);
+
+	const playMedia = useCallback(() => {
+		const onError = (err: unknown) => {
+			// The browser wants a click on this page before it plays sound.
+			if (err instanceof DOMException && err.name === "NotAllowedError") setNeedsClick(true);
+		};
+		if (getTimeMs() >= 0) {
+			videoRef.current?.play().catch(() => {});
+			bgmRef.current?.play().catch(onError);
+		}
+	}, [getTimeMs]);
+
+	const play = useCallback(() => {
+		playClock();
+		playMedia();
+		changeStatus("playing");
+	}, [playClock, playMedia, changeStatus]);
+
+	const pause = useCallback(() => {
+		pauseClock();
+		videoRef.current?.pause();
+		bgmRef.current?.pause();
+		changeStatus("paused");
+	}, [pauseClock, changeStatus]);
+
+	const start = useCallback(() => {
+		resetClock(-leadInMs);
+		scorer.reset();
+		trail.clear();
+		for (const media of [videoRef.current, bgmRef.current]) {
+			if (!media) continue;
+			media.pause();
+			media.currentTime = 0;
+		}
+		const bgm = bgmRef.current;
+		if (bgm && leadInMs > 0) {
+			// Unlocks sound within the click, so the music can start on its own after the lead-in.
+			bgm.muted = true;
+			void bgm
+				.play()
+				.then(() => {
+					if (getTimeMs() < 0) {
+						bgm.pause();
+						bgm.currentTime = 0;
+					}
+				})
+				.catch(() => {})
+				.finally(() => (bgm.muted = false));
+		}
+		play();
+	}, [resetClock, leadInMs, scorer, trail, getTimeMs, play]);
+
+	const finish = useCallback(() => {
+		pauseClock();
+		videoRef.current?.pause();
+		bgmRef.current?.pause();
+		setCountdown(null);
+		changeStatus("finished");
+	}, [pauseClock, changeStatus]);
+
+	// Commands from anyone in the party.
+	useEffect(() => {
+		const onCommand = (command: "play" | "pause" | "restart") => {
+			if (command === "restart") start();
+			else if (command === "pause" && status === "playing") pause();
+			else if (command === "play" && status === "ready") start();
+			else if (command === "play" && status === "paused") play();
+		};
+		socket.on("playback:command", onCommand);
+		return () => {
+			socket.off("playback:command", onCommand);
+		};
+	}, [socket, status, start, pause, play]);
+
+	// Starts on its own after a moment, so the party keeps moving.
+	useEffect(() => {
+		if (status !== "ready") return;
+		const deadline = performance.now() + AUTO_START_S * 1000;
+		const timer = window.setInterval(() => {
+			const left = Math.ceil((deadline - performance.now()) / 1000);
+			setAutoStartIn(left);
+			if (left <= 0) {
+				window.clearInterval(timer);
+				start();
+			}
+		}, 250);
+		return () => window.clearInterval(timer);
+	}, [status, start]);
+
+	// Keeps everyone's clocks on the host's.
+	useEffect(() => {
+		if (status !== "playing") return;
+		const timer = window.setInterval(() => report("playing"), HEARTBEAT_MS);
+		return () => window.clearInterval(timer);
+	}, [status, report]);
+
+	// After the results, the next song comes up.
+	useEffect(() => {
+		if (status !== "finished") return;
+		const timer = window.setTimeout(() => socket.emit("queue:skip"), RESULTS_MS);
+		return () => window.clearTimeout(timer);
+	}, [status, socket]);
+
+	// Live singers, from their phones.
+	const live = useRef(new Map<string, LiveSinger>());
+	// Singers with their mic on (or who sang), as of the last scoreboard refresh.
+	const [liveSingers, setLiveSingers] = useState<LiveSinger[]>([]);
+	const onSinger = useCallback(
+		(update: SingerUpdate) => {
+			if (update.queueItemId !== item.id) return;
+			live.current.set(update.playerId, { ...update, receivedAt: performance.now() });
+			scorer.addFrame({ timeMs: update.timeMs, frequency: update.midi === null ? null : midiToFrequency(update.midi) });
+		},
+		[item.id, scorer],
+	);
+	useSingerUpdates(onSinger);
+	useEffect(() => {
+		const timer = window.setInterval(() => {
+			const now = performance.now();
+			setLiveSingers(
+				[...live.current.values()].filter((s) => (s.micOn || s.sang) && now - s.receivedAt < SINGER_STALE_MS),
+			);
+		}, SCOREBOARD_REFRESH_MS);
+		return () => window.clearInterval(timer);
+	}, []);
+
+	// Follow the song clock: advance the lyrics and keep the video and music in sync.
+	useEffect(() => {
+		if (!playing) return;
+		let frame = 0;
+		let stalledSince: number | null = null;
+		let videoSeekStartedAt: number | null = null;
+		let videoSeekMs = 150;
+		const tick = () => {
+			let timeMs = getTimeMs();
+			const bgm = bgmRef.current;
+			if (bgm && timeMs >= 0) {
+				if (bgm.paused && !bgm.ended) void bgm.play().catch(() => {});
+				const musicMs = bgm.currentTime * 1000;
+				const advancing = !bgm.paused && !bgm.seeking && bgm.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
+				if (!advancing || Math.abs(musicMs - timeMs) > CLOCK_SYNC_MS) {
+					sync(musicMs);
+					timeMs = musicMs;
+				}
+				stalledSince = advancing || bgm.ended ? null : (stalledSince ?? performance.now());
+			}
+			setBuffering(stalledSince !== null && performance.now() - stalledSince > SHOW_BUFFERING_AFTER_MS);
+			if (timeMs >= endMs()) {
+				finish();
+				return;
+			}
+
+			const line = findCurrentLine(lines, timeMs);
+			let shown = line;
+			let count: number | null = null;
+			let showNext = true;
+			if (line === -1 || !isSung(lines[line])) {
+				const next = lines[line + 1];
+				const untilNextMs = next ? next.time - timeMs : Infinity;
+				if (next && isSung(next) && untilNextMs <= COUNTDOWN_MS) {
+					shown = line + 1;
+					const breakStartMs = line === -1 ? -leadInMs : lines[line].time;
+					if (next.time - breakStartMs >= COUNTDOWN_MS) count = Math.ceil(untilNextMs / 1000);
+				} else {
+					showNext = false;
+				}
+			}
+			setCurrentLine(shown);
+			setShowNextLine(showNext);
+			setCountdown(count);
+			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, timeMs));
+
+			const video = song.videoLoops ? null : videoRef.current;
+			if (video && timeMs >= 0) {
+				if (video.paused && !video.ended) void video.play().catch(() => {});
+				if (!video.seeking && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+					if (videoSeekStartedAt !== null) {
+						videoSeekMs = Math.min(2000, performance.now() - videoSeekStartedAt);
+						videoSeekStartedAt = null;
+					}
+					const driftMs = video.currentTime * 1000 - timeMs;
+					if (Math.abs(driftMs) > VIDEO_SEEK_MS) {
+						video.currentTime = (timeMs + videoSeekMs) / 1000;
+						videoSeekStartedAt = performance.now();
+					} else {
+						const nudge = Math.max(-MAX_VIDEO_NUDGE, Math.min(MAX_VIDEO_NUDGE, -driftMs / 1000));
+						video.playbackRate = Math.abs(driftMs) < VIDEO_IN_SYNC_MS ? 1 : 1 + nudge;
+					}
+				}
+			}
+			frame = requestAnimationFrame(tick);
+		};
+		tick();
+		return () => cancelAnimationFrame(frame);
+	}, [playing, getTimeMs, sync, song.videoLoops, lines, notes, endMs, finish, leadInMs]);
+
+	const started = status === "playing" || status === "paused" || status === "finished";
+
+	return (
+		<>
+			{song.bgmSrc && <audio ref={bgmRef} src={song.bgmSrc} preload="auto" />}
+			{song.videoSrc && (
+				<video
+					ref={videoRef}
+					src={song.videoSrc}
+					loop={song.videoLoops}
+					autoPlay={song.videoLoops}
+					muted
+					playsInline
+					preload="auto"
+					className="absolute inset-0 h-full w-full object-cover"
+				/>
+			)}
+			<div className="absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-ink/70 to-transparent" />
+			<div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-ink/90 via-ink/40 to-transparent" />
+
+			{started && notes.length > 0 && (
+				<div className="absolute inset-x-0 top-6 h-[35%]">
+					<NoteLane notes={notes} scorer={scorer} getTimeMs={getTimeMs} trail={trail} />
+				</div>
+			)}
+
+			{started && (
+				<div className="absolute inset-x-0 bottom-[10%] flex flex-col items-center gap-4">
+					{countdown !== null && (
+						<p
+							key={countdown}
+							aria-live="assertive"
+							className="animate-pop-in font-display text-7xl leading-none text-brand [filter:drop-shadow(0_2px_8px_rgb(0_0_0/0.8))] md:text-9xl">
+							{countdown}
+						</p>
+					)}
+					<LyricsDisplay lines={lines} currentLine={currentLine} currentRef={lyricRef} showNext={showNextLine} />
+				</div>
+			)}
+
+			{started && status !== "finished" && (
+				<LiveScores room={room} singers={liveSingers} />
+			)}
+
+			{buffering && (
+				<div className="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink/80 px-4 py-2 text-sm text-white/80 backdrop-blur">
+					<Loader2 size={16} className="animate-spin" />
+					Loading the song…
+				</div>
+			)}
+
+			{status === "paused" && (
+				<div className="absolute top-4 left-1/2 -translate-x-1/2 rounded-full bg-ink/80 px-5 py-2 font-semibold backdrop-blur">
+					Paused
+				</div>
+			)}
+
+			{needsClick && (
+				<button
+					type="button"
+					onClick={() => {
+						setNeedsClick(false);
+						playMedia();
+					}}
+					className="absolute inset-0 z-20 flex cursor-pointer flex-col items-center justify-center gap-3 bg-ink/80 text-xl backdrop-blur-sm">
+					<Volume2 size={40} className="text-orange" />
+					Click anywhere to turn the sound on
+				</button>
+			)}
+
+			{(status === "loading" || status === "ready") && (
+				<div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-ink/85 p-6 text-center backdrop-blur-sm">
+					<div>
+						<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">Up next</p>
+						<h2 className="mt-2 text-5xl md:text-6xl">{song.title}</h2>
+						<p className="mt-2 text-xl text-white/60">{song.artist}</p>
+					</div>
+					<button
+						type="button"
+						onClick={start}
+						disabled={status !== "ready"}
+						className={`${primaryButton} px-10 py-3.5 text-xl disabled:cursor-wait`}>
+						{status === "ready" ? <Play size={22} fill="currentColor" /> : <Loader2 size={22} className="animate-spin" />}
+						{status === "ready" ? `Start singing (${Math.max(0, autoStartIn)})` : "Loading the song…"}
+					</button>
+					<p className="text-white/50">Turn your Pocket Mic on to sing along.</p>
+				</div>
+			)}
+
+			{status === "finished" && <SongResults room={room} item={item} singers={liveSingers} />}
+		</>
+	);
+}
+
+/** Average over the singers who actually sang: one score for all (Normal mode). */
+function teamScore(scores: { score: number; sang: boolean }[]) {
+	const sang = scores.filter((s) => s.sang);
+	return sang.length ? Math.round(sang.reduce((sum, s) => sum + s.score, 0) / sang.length) : null;
+}
+
+function LiveScores({ room, singers }: { room: RoomState; singers: LiveSinger[] }) {
+	if (singers.length === 0) return null;
+	const player = (id: string) => room.players.find((p) => p.id === id);
+
+	if (!room.versus) {
+		const team = teamScore(singers);
+		return (
+			<div className="absolute top-4 right-4 rounded-2xl bg-ink/70 px-5 py-3 text-center backdrop-blur">
+				<p className="text-sm text-white/70">Team score</p>
+				<p className="font-display text-4xl text-brand tabular-nums">{team ?? "–"}</p>
+			</div>
+		);
+	}
+
+	const ranked = [...singers].sort((a, b) => b.score - a.score);
+	return (
+		<div className="absolute top-4 right-4 w-56 rounded-2xl bg-ink/70 p-4 backdrop-blur">
+			<p className="mb-2 text-lg font-semibold">Scoreboard</p>
+			<ol className="flex flex-col gap-1.5">
+				{ranked.map((s) => {
+					const who = player(s.playerId);
+					if (!who) return null;
+					return (
+						<li key={s.playerId} className="flex items-center gap-2">
+							<PlayerIcon player={who} size={22} />
+							<span className={`flex-1 truncate ${s.micOn ? "" : "text-white/40"}`}>{who.name}</span>
+							<span className="font-mono tabular-nums">{s.score}</span>
+						</li>
+					);
+				})}
+			</ol>
+		</div>
+	);
+}
+
+function SongResults({
+	room,
+	item,
+	singers,
+}: {
+	room: RoomState;
+	item: QueueItem;
+	singers: LiveSinger[];
+}) {
+	// Final scores as phones submit them; live scores until they do.
+	const final = room.results.find((r) => r.queueItemId === item.id)?.scores ?? [];
+	const scores = new Map(singers.map((s) => [s.playerId, { playerId: s.playerId, score: s.score, sang: s.sang }]));
+	for (const s of final) scores.set(s.playerId, s);
+	const all = [...scores.values()].filter((s) => s.sang);
+	const player = (id: string) => room.players.find((p) => p.id === id);
+
+	return (
+		<div className="absolute inset-0 z-10 flex items-center justify-center bg-ink/85 p-6 backdrop-blur-md">
+			<div className="w-full max-w-xl animate-pop-in overflow-hidden rounded-3xl bg-ink-900/90 ring-1 ring-white/5">
+				<div className="bg-brand px-8 py-5">
+					<p className="font-display text-3xl tracking-wide">Song finished</p>
+					<p className="truncate text-lg text-white/90">{item.title}</p>
+				</div>
+				<div className="flex flex-col gap-4 px-8 py-8">
+					{all.length === 0 ? (
+						<p className="text-xl text-white/70">Nobody sang this one. Turn a Pocket Mic on next time!</p>
+					) : room.versus ? (
+						<ol className="flex flex-col gap-3">
+							{[...all]
+								.sort((a, b) => b.score - a.score)
+								.map((s, rank) => {
+									const who = player(s.playerId);
+									return (
+										<li key={s.playerId} className="flex items-center gap-4 text-2xl">
+											<span className="w-6 font-display text-white/80">{rank + 1}</span>
+											{who && <PlayerIcon player={who} size={36} />}
+											<span className="flex-1 truncate">{who?.name ?? "Someone"}</span>
+											{rank === 0 && <Crown size={22} className="text-sunny" />}
+											<span className="font-display text-3xl text-brand tabular-nums">{s.score}</span>
+										</li>
+									);
+								})}
+						</ol>
+					) : (
+						<div className="text-center">
+							<p className="text-lg text-white/70">Team score</p>
+							<p className="font-display text-8xl leading-none text-brand tabular-nums">{teamScore(all)}</p>
+							<div className="mt-4 flex justify-center gap-2">
+								{all.map((s) => {
+									const who = player(s.playerId);
+									return who && <PlayerIcon key={s.playerId} player={who} size={32} />;
+								})}
+							</div>
+						</div>
+					)}
+					<p className="text-sm text-white/50">
+						{room.queue[0] ? `Up next: ${room.queue[0].title}` : "Add more songs to keep the party going."}
+					</p>
+				</div>
+			</div>
+		</div>
+	);
+}

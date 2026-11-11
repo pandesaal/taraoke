@@ -21,8 +21,20 @@ export const router = createBrowserRouter([
 			// "How will you be playing?" (or straight on to the role picked last time).
 			{ index: true, Component: StartPage },
 
-			// Host Display: create a party.
+			// Host Display: create a party, then run it.
 			{ path: "host", Component: CreatePartyPage },
+			{
+				path: "host/party",
+				// The stage pulls in the note extraction for outdated songs, which is large.
+				lazy: async () => ({ Component: (await import("./features/host/HostParty")).HostParty }),
+				children: [
+					// The stage itself; the layout shows it on this route.
+					{ index: true, element: null },
+					{ path: "discover", lazy: async () => ({ Component: (await import("./features/host/HostPages")).HostDiscover }) },
+					{ path: "queue", lazy: async () => ({ Component: (await import("./features/host/HostPages")).HostQueue }) },
+					{ path: "settings", lazy: async () => ({ Component: (await import("./features/host/HostPages")).HostSettings }) },
+				],
+			},
 
 			// Pocket Mic: join (from the QR code, /join/:pin).
 			{ path: "join", Component: JoinPage },
