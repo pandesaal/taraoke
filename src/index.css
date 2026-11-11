@@ -1,18 +1,19 @@
 @import "tailwindcss";
 
-@font-face{
-    font-family: "Cubao Wide";
-    src: url("src/assets/fonts/cubao-wide-narrow.otf") format("truetype");
+/* Paths are relative to this file, so Vite bundles the fonts and they load on every page. */
+@font-face {
+	font-family: "Cubao Wide";
+	src: url("./assets/fonts/cubao-free-wide.otf") format("opentype");
 }
 
-@font-face{
-    font-family: "Cubao Narrow";
-    src: url("src/assets/fonts/cubao-free-narrow.otf") format("truetype");
+@font-face {
+	font-family: "Cubao Narrow";
+	src: url("./assets/fonts/cubao-free-narrow.otf") format("opentype");
 }
 
-@font-face{
-    font-family: "Cubao Regular";
-    src: url("src/assets/fonts/cubao-free-regular.otf") format("truetype");
+@font-face {
+	font-family: "Cubao Regular";
+	src: url("./assets/fonts/cubao-free-regular.otf") format("opentype");
 }
 
 @theme {
