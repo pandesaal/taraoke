@@ -22,7 +22,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 	try {
 		response = await fetch(`${API}${path}`, init);
 	} catch {
-		throw new Error(`Can't reach the server at ${SERVER_URL}. Is it running (npm run server)?`);
+		throw new Error(`Can't reach the server at ${SERVER_URL || location.origin}. Is it running (npm run server)?`);
 	}
 	if (!response.ok) {
 		const body = await response.json().catch(() => null);
@@ -49,6 +49,10 @@ export async function fetchFile(id: string, kind: SongFileKind): Promise<Blob> {
 
 export function listSongs(): Promise<StoredSong[]> {
 	return request("");
+}
+
+export function getSong(id: string): Promise<StoredSong> {
+	return request(`/${encodeURIComponent(id)}`);
 }
 
 export function updateSong(id: string, update: SongUpdate): Promise<StoredSong> {

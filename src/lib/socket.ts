@@ -1,8 +1,9 @@
-import { io, type Socket } from 'socket.io-client'
-import type { ClientToServerEvents, ServerToClientEvents } from '../../shared/events'
-import { SERVER_URL } from './serverUrl'
+import { io, type Socket } from "socket.io-client";
+import type { ClientToServerEvents, ServerToClientEvents } from "../../shared/events";
+import { SERVER_URL } from "./serverUrl";
 
-// Connect explicitly (socket.connect()) once the user creates or joins a room.
-export const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(SERVER_URL, {
-  autoConnect: false,
-})
+export type LobbySocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+// Connected explicitly (socket.connect()) once the device creates or joins a party.
+const options = { autoConnect: false };
+export const socket: LobbySocket = SERVER_URL ? io(SERVER_URL, options) : io(options);

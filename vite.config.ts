@@ -11,11 +11,19 @@ const crossOriginIsolation = {
 	"Cross-Origin-Embedder-Policy": "require-corp",
 };
 
+// The Node server (npm run server). Proxied so the app and server share one
+// origin: phones on the LAN or through an HTTPS tunnel reach both at one address.
+const SERVER = process.env.SERVER_PROXY_TARGET ?? "http://localhost:3001";
+const proxy = {
+	"/api": SERVER,
+	"/socket.io": { target: SERVER, ws: true },
+};
+
 // https://vite.dev/config/
 export default defineConfig({
 	plugins: [react(), tailwindcss()],
-	server: { headers: crossOriginIsolation },
-	preview: { headers: crossOriginIsolation },
+	server: { headers: crossOriginIsolation, proxy },
+	preview: { headers: crossOriginIsolation, proxy },
 	worker: { format: "es" },
 	optimizeDeps: {
 		// ffmpeg.wasm spawns its own worker from a relative URL, which breaks when pre-bundled.

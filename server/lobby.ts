@@ -1,0 +1,305 @@
+// Party rooms over Socket.IO, kept in memory. The host device owns playback and
+// reports it; phones relay commands through here and send their live pitch and
+// scores. See docs/party-plan.md.
+import { randomBytes, randomUUID } from "node:crypto";
+import type { Server, Socket } from "socket.io";
+import {
+	GUEST_LIMITS,
+	PREMIUM_GUEST_LIMIT,
+	type ClientToServerEvents,
+	type JoinResult,
+	type Player,
+	type RoomState,
+	type ServerToClientEvents,
+	type Session,
+} from "../shared/events.ts";
+
+type LobbyServer = Server<ClientToServerEvents, ServerToClientEvents>;
+type LobbySocket = Socket<ClientToServerEvents, ServerToClientEvents>;
+
+// Brand colours handed out to players in turn.
+const PLAYER_COLORS = ["#fe27d6", "#f67a2b", "#ecf508", "#ff4101", "#fe2e9f", "#2bd8f6", "#7cf62b", "#a56bff"];
+// A disconnected guest keeps their place (and scores) this long, e.g. while their phone is locked.
+const GUEST_GRACE_MS = 10 * 60_000;
+// A room whose host has gone away is closed after this long.
+const HOST_GRACE_MS = 30 * 60_000;
+const MAX_NAME_LENGTH = 24;
+
+interface Room {
+	state: RoomState;
+	/** Player id → reconnect token. */
+	tokens: Map<string, string>;
+	/** Player id → socket id, for connected players. */
+	sockets: Map<string, string>;
+	/** Player id → timer that removes them once their grace period ends. */
+	leaving: Map<string, NodeJS.Timeout>;
+}
+
+const rooms = new Map<string, Room>();
+
+function newPin() {
+	let pin: string;
+	do pin = String(Math.floor(100000 + Math.random() * 900000));
+	while (rooms.has(pin));
+	return pin;
+}
+
+function cleanName(name: unknown, fallback: string) {
+	const text = typeof name === "string" ? name.trim().replace(/\s+/g, " ").slice(0, MAX_NAME_LENGTH) : "";
+	return text || fallback;
+}
+
+function nextColor(room: Room) {
+	const used = new Set(room.state.players.map((p) => p.color));
+	return PLAYER_COLORS.find((color) => !used.has(color)) ?? PLAYER_COLORS[room.state.players.length % PLAYER_COLORS.length];
+}
+
+function guestCount(room: Room) {
+	return room.state.players.filter((p) => p.role === "singer").length;
+}
+
+export function attachLobby(io: LobbyServer) {
+	const broadcast = (room: Room) => io.to(room.state.pin).emit("room:state", room.state);
+
+	const closeRoom = (room: Room, reason: string) => {
+		io.to(room.state.pin).emit("room:closed", reason);
+		io.in(room.state.pin).socketsLeave(room.state.pin);
+		for (const timer of room.leaving.values()) clearTimeout(timer);
+		rooms.delete(room.state.pin);
+	};
+
+	const removePlayer = (room: Room, playerId: string) => {
+		const player = room.state.players.find((p) => p.id === playerId);
+		if (!player) return;
+		clearTimeout(room.leaving.get(playerId));
+		room.leaving.delete(playerId);
+		if (player.role === "host") {
+			closeRoom(room, "The host ended the party.");
+			return;
+		}
+		room.state.players = room.state.players.filter((p) => p.id !== playerId);
+		room.tokens.delete(playerId);
+		const socketId = room.sockets.get(playerId);
+		room.sockets.delete(playerId);
+		if (socketId) io.sockets.sockets.get(socketId)?.leave(room.state.pin);
+		broadcast(room);
+	};
+
+	io.on("connection", (socket: LobbySocket) => {
+		let room: Room | undefined;
+		let player: Player | undefined;
+
+		/** Ties this socket to a player, replacing any older connection of theirs. */
+		const attach = (target: Room, who: Player): JoinResult => {
+			const previous = target.sockets.get(who.id);
+			if (previous && previous !== socket.id) io.sockets.sockets.get(previous)?.disconnect(true);
+			room = target;
+			player = who;
+			who.connected = true;
+			target.sockets.set(who.id, socket.id);
+			clearTimeout(target.leaving.get(who.id));
+			target.leaving.delete(who.id);
+			void socket.join(target.state.pin);
+			const session: Session = { pin: target.state.pin, playerId: who.id, token: target.tokens.get(who.id)! };
+			broadcast(target);
+			return { ok: true, state: target.state, session };
+		};
+
+		const addPlayer = (target: Room, name: string, role: Player["role"]) => {
+			const who: Player = { id: randomUUID(), name, color: nextColor(target), role, connected: true };
+			target.state.players.push(who);
+			target.tokens.set(who.id, randomBytes(18).toString("base64url"));
+			return attach(target, who);
+		};
+
+		const isHost = () => player?.role === "host";
+		const hostSocket = () => {
+			const host = room?.state.players.find((p) => p.role === "host");
+			return host && room?.sockets.get(host.id);
+		};
+
+		/** Stops whatever is on stage and puts the next song from the queue there. */
+		const advance = (target: Room) => {
+			target.state.current = target.state.queue.shift() ?? null;
+			target.state.playback = target.state.current
+				? { status: "loading", positionMs: 0, at: Date.now(), rate: 1, durationMs: null }
+				: null;
+		};
+
+		socket.on("time:ping", (ack) => {
+			if (typeof ack === "function") ack(Date.now());
+		});
+
+		socket.on("room:create", (options, ack) => {
+			if (room) socket.emit("room:closed", "You left the previous party.");
+			const guestLimit = GUEST_LIMITS.includes(options?.guestLimit) ? options.guestLimit : 5;
+			if (guestLimit === PREMIUM_GUEST_LIMIT) {
+				ack({ ok: false, error: "Parties of 11 to 20 need Tara-oke Premium." });
+				return;
+			}
+			const pin = newPin();
+			const created: Room = {
+				state: {
+					pin,
+					name: cleanName(options?.name, `Party ${pin.slice(-3)}`),
+					guestLimit,
+					versus: true,
+					players: [],
+					queue: [],
+					current: null,
+					playback: null,
+					results: [],
+				},
+				tokens: new Map(),
+				sockets: new Map(),
+				leaving: new Map(),
+			};
+			rooms.set(pin, created);
+			ack(addPlayer(created, "Host", "host"));
+		});
+
+		socket.on("room:join", (options, ack) => {
+			const target = rooms.get(String(options?.pin ?? "").trim());
+			if (!target) {
+				ack({ ok: false, error: "There's no party with that PIN. Check the code on the big screen." });
+				return;
+			}
+			if (guestCount(target) >= target.state.guestLimit) {
+				ack({ ok: false, error: `This party is full (${target.state.guestLimit} guests).` });
+				return;
+			}
+			ack(addPlayer(target, cleanName(options?.name, `Singer ${guestCount(target) + 1}`), "singer"));
+		});
+
+		socket.on("room:resume", (session, ack) => {
+			const target = rooms.get(String(session?.pin ?? ""));
+			const who = target?.state.players.find((p) => p.id === session?.playerId);
+			if (!target || !who || target.tokens.get(who.id) !== session?.token) {
+				ack({ ok: false, error: "That party has ended." });
+				return;
+			}
+			ack(attach(target, who));
+		});
+
+		socket.on("room:leave", () => {
+			if (room && player) removePlayer(room, player.id);
+			room = undefined;
+			player = undefined;
+		});
+
+		socket.on("room:settings", (settings) => {
+			if (!room || !isHost()) return;
+			if (settings?.name !== undefined) room.state.name = cleanName(settings.name, room.state.name);
+			if (typeof settings?.versus === "boolean") room.state.versus = settings.versus;
+			broadcast(room);
+		});
+
+		socket.on("room:kick", (playerId) => {
+			if (!room || !isHost() || playerId === player?.id) return;
+			const socketId = room.sockets.get(playerId);
+			if (socketId) io.to(socketId).emit("room:closed", "The host removed you from the party.");
+			removePlayer(room, playerId);
+		});
+
+		socket.on("room:end", () => {
+			if (room && isHost()) closeRoom(room, "The host ended the party.");
+			room = undefined;
+			player = undefined;
+		});
+
+		// Everyone can manage the queue, not just the host.
+		socket.on("queue:add", (song) => {
+			if (!room || !player || typeof song?.songId !== "string") return;
+			room.state.queue.push({
+				id: randomUUID(),
+				songId: song.songId,
+				title: String(song.title ?? "Untitled"),
+				artist: String(song.artist ?? ""),
+				addedBy: player.id,
+			});
+			// Nothing on stage yet: this song goes straight up.
+			if (!room.state.current) advance(room);
+			broadcast(room);
+		});
+
+		socket.on("queue:remove", (queueItemId) => {
+			if (!room) return;
+			room.state.queue = room.state.queue.filter((item) => item.id !== queueItemId);
+			broadcast(room);
+		});
+
+		socket.on("queue:move", (queueItemId, toIndex) => {
+			if (!room) return;
+			const queue = room.state.queue;
+			const from = queue.findIndex((item) => item.id === queueItemId);
+			if (from === -1 || !Number.isInteger(toIndex)) return;
+			const [item] = queue.splice(from, 1);
+			queue.splice(Math.max(0, Math.min(queue.length, toIndex)), 0, item);
+			broadcast(room);
+		});
+
+		socket.on("queue:skip", () => {
+			if (!room) return;
+			advance(room);
+			broadcast(room);
+		});
+
+		socket.on("playback:command", (command) => {
+			const host = hostSocket();
+			if (host && ["play", "pause", "restart"].includes(command)) io.to(host).emit("playback:command", command);
+		});
+
+		socket.on("playback:report", (playback) => {
+			if (!room || !isHost() || !room.state.current) return;
+			room.state.playback = {
+				status: playback.status,
+				positionMs: Number(playback.positionMs) || 0,
+				// Stamped here, so everyone measures against the same clock.
+				at: Date.now(),
+				rate: Number(playback.rate) || 1,
+				durationMs: Number.isFinite(playback.durationMs) ? Number(playback.durationMs) : null,
+			};
+			broadcast(room);
+		});
+
+		socket.on("singer:update", (update) => {
+			if (!room || !player) return;
+			socket.volatile.to(room.state.pin).emit("singer:update", { ...update, playerId: player.id });
+		});
+
+		socket.on("singer:final", (result) => {
+			const current = room?.state.current;
+			if (!room || !player || !current || result?.queueItemId !== current.id) return;
+			let songResult = room.state.results.find((r) => r.queueItemId === current.id);
+			if (!songResult) {
+				songResult = { queueItemId: current.id, songId: current.songId, title: current.title, scores: [] };
+				room.state.results.push(songResult);
+			}
+			songResult.scores = songResult.scores.filter((s) => s.playerId !== player!.id);
+			songResult.scores.push({
+				playerId: player.id,
+				score: Math.max(0, Math.min(100, Math.round(Number(result.score) || 0))),
+				sang: Boolean(result.sang),
+			});
+			broadcast(room);
+		});
+
+		socket.on("disconnect", () => {
+			if (!room || !player) return;
+			// A newer connection already took over this player.
+			if (room.sockets.get(player.id) !== socket.id) return;
+			const target = room;
+			const who = player;
+			target.sockets.delete(who.id);
+			who.connected = false;
+			const grace = who.role === "host" ? HOST_GRACE_MS : GUEST_GRACE_MS;
+			target.leaving.set(
+				who.id,
+				setTimeout(() => {
+					if (rooms.get(target.state.pin) === target) removePlayer(target, who.id);
+				}, grace),
+			);
+			broadcast(target);
+		});
+	});
+}
