@@ -7,6 +7,7 @@ import { BrandHeader } from "../../components/BrandHeader";
 import { Splash } from "../../components/Splash";
 import { primaryButton } from "../../components/styles";
 import { saveName, saveRole, savedName } from "../../lib/device";
+import { PIN_LENGTH, PinInput } from "./PinInput";
 import { useLobby } from "./useLobby";
 
 const field =
@@ -64,16 +65,7 @@ export function JoinPage() {
 				<form onSubmit={(event) => void submit(event)} className="flex flex-col gap-5">
 					<label className="flex flex-col gap-2">
 						<span>Party PIN</span>
-						<input
-							value={pin}
-							onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
-							inputMode="numeric"
-							autoComplete="off"
-							placeholder="123456"
-							required
-							pattern="\d{6}"
-							className={`${field} font-mono tracking-[0.3em]`}
-						/>
+						<PinInput value={pin} onChange={setPin} autoFocus={!params.pin} />
 					</label>
 					<label className="flex flex-col gap-2">
 						<span>Your name</span>
@@ -93,7 +85,7 @@ export function JoinPage() {
 
 					<button
 						type="submit"
-						disabled={busy || pin.length !== 6 || !name.trim()}
+						disabled={busy || pin.length !== PIN_LENGTH || !name.trim()}
 						className={`${primaryButton} py-3 text-lg`}>
 						{busy && <Loader2 size={18} className="animate-spin" />}
 						Join Party
