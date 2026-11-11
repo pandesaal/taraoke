@@ -5,6 +5,9 @@ import { NotFoundPage } from "./components/NotFoundPage";
 import { RootLayout } from "./components/RootLayout";
 import { SiteLayout } from "./components/SiteLayout";
 import { Splash } from "./components/Splash";
+import { CreatePartyPage } from "./features/lobby/CreatePartyPage";
+import { JoinPage } from "./features/lobby/JoinPage";
+import { StartPage } from "./features/lobby/StartPage";
 import { PitchPage } from "./features/pitch/PitchPage";
 
 export const router = createBrowserRouter([
@@ -15,27 +18,42 @@ export const router = createBrowserRouter([
 		// Later navigations keep the current page on screen until the next one is ready.
 		HydrateFallback: Splash,
 		children: [
+			// "How will you be playing?" (or straight on to the role picked last time).
+			{ index: true, Component: StartPage },
+
+			// Host Display: create a party.
+			{ path: "host", Component: CreatePartyPage },
+
+			// Pocket Mic: join (from the QR code, /join/:pin).
+			{ path: "join", Component: JoinPage },
+			{ path: "join/:pin", Component: JoinPage },
+
+			// Solo: the songbook and stage on one device, plus adding songs.
 			{
+				path: "solo",
 				Component: SiteLayout,
 				children: [
 					// The songbook and upload pages pull in the processing pipeline, which is
 					// large, so their code is only downloaded when they're first opened.
-					// The songbook is the home page; songs are sung from there.
 					{
 						index: true,
 						lazy: async () => ({ Component: (await import("./features/songbook/SongbookPage")).SongbookPage }),
 					},
-					// Where the songbook used to be, so old links and bookmarks still work.
-					{ path: "songbook", element: <Navigate to="/" replace /> },
 					{
 						path: "upload",
 						lazy: async () => ({ Component: (await import("./features/extraction/UploadPage")).UploadPage }),
 					},
 					{ path: "pitch", Component: PitchPage },
-					// Any other URL, with the site navigation so there's a way out.
-					{ path: "*", Component: NotFoundPage },
 				],
 			},
+
+			// Where these pages used to be, so old links and bookmarks still work.
+			{ path: "songbook", element: <Navigate to="/solo" replace /> },
+			{ path: "upload", element: <Navigate to="/solo/upload" replace /> },
+			{ path: "pitch", element: <Navigate to="/solo/pitch" replace /> },
+
+			// Any other URL, with the site navigation so there's a way out.
+			{ Component: SiteLayout, children: [{ path: "*", Component: NotFoundPage }] },
 		],
 	},
 ]);

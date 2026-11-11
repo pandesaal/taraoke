@@ -158,7 +158,7 @@ export function SongbookPage() {
 					className={`${panel} flex flex-col items-center gap-4 p-10 text-center text-white/50`}>
 					<Music size={32} className="text-orange" />
 					No songs yet. Add a music video to make your first one.
-					<Link to="/upload" className={primaryButton}>
+					<Link to="/solo/upload" className={primaryButton}>
 						<ListPlus size={18} />
 						Add a song
 					</Link>

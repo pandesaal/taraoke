@@ -4,9 +4,9 @@ import { Link, NavLink } from "react-router";
 import logo from "../assets/logo.png";
 
 const LINKS = [
-	{ href: "/", label: "Songbook", icon: BookOpen },
-	// { href: "/upload", label: "Add a song", icon: ListPlus },
-	{ href: "/pitch", label: "Pitch check", icon: AudioLines },
+	{ href: "/solo", label: "Songbook", icon: BookOpen },
+	// { href: "/solo/upload", label: "Add a song", icon: ListPlus },
+	{ href: "/solo/pitch", label: "Pitch check", icon: AudioLines },
 ];
 
 /** A nav item: orange icon, or the gradient circle when it's the current page. */
@@ -14,7 +14,7 @@ function NavItem({ href, label, icon: Icon, onClick }: (typeof LINKS)[number] & 
 	return (
 		<NavLink
 			to={href}
-			// "/" would otherwise count as active on every page.
+			// "/solo" would otherwise count as active on every solo page.
 			end
 			onClick={onClick}
 			className={({ isActive }) =>
@@ -67,7 +67,7 @@ export function AppHeader({ className = "" }: { className?: string }) {
 			ref={headerRef}
 			className={`relative z-30 bg-white text-ink shadow-lg shadow-black/20 ${className}`}>
 			<div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
-				<Link to="/" aria-label="Tara-oke home" className="flex items-center gap-3">
+				<Link to="/?pick" aria-label="Tara-oke: change how this device is used" className="flex items-center gap-3">
 					<img src={logo} alt="" className="size-10 rounded-xl" />
 					<span className="hidden font-display text-2xl tracking-wide whitespace-nowrap text-brand md:inline">
 						Tara-oke

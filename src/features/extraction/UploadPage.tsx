@@ -204,7 +204,7 @@ export function UploadPage() {
 							<Check size={18} strokeWidth={3} />
 						</span>
 						<p className="min-w-0 flex-1 font-semibold">"{added.title}" is in the songbook.</p>
-						<Link to="/" className={secondaryButton}>
+						<Link to="/solo" className={secondaryButton}>
 							<BookOpen size={18} />
 							Open songbook
 						</Link>

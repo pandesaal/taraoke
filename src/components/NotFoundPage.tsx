@@ -17,11 +17,11 @@ export function NotFoundPage() {
 				</p>
 			</div>
 			<div className="flex flex-wrap justify-center gap-3">
-				<Link to="/" className={`${primaryButton} px-7 py-3`}>
+				<Link to="/solo" className={`${primaryButton} px-7 py-3`}>
 					<BookOpen size={18} />
 					Go to the songbook
 				</Link>
-				<Link to="/upload" className={`${secondaryButton} px-7 py-3`}>
+				<Link to="/solo/upload" className={`${secondaryButton} px-7 py-3`}>
 					<ListPlus size={18} />
 					Add a song
 				</Link>

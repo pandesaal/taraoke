@@ -1,13 +1,44 @@
-// Creates or joins a room through the lobby server (src/lib/socket.ts) and keeps
-// the latest RoomState. Each device picks its role here: host or singer.
-import type { RoomState } from '../../../shared/events'
+// The device's party connection, provided by <LobbyProvider> (LobbyProvider.tsx).
+import { createContext, useContext, useEffect } from "react";
+import type { GuestLimit, Player, RoomState, SingerUpdate } from "../../../shared/events";
+import { socket, type LobbySocket } from "../../lib/socket";
+
+export type LobbyStatus =
+	/** Checking whether a saved session can be resumed. */
+	| "resuming"
+	/** Not in a party. */
+	| "none"
+	| "connected"
+	/** In a party, but the connection dropped; Socket.IO is retrying. */
+	| "reconnecting";
 
 export interface Lobby {
-  room: RoomState | null
-  createRoom(name: string): Promise<void>
-  joinRoom(pin: string, name: string): Promise<void>
+	status: LobbyStatus;
+	room: RoomState | null;
+	me: Player | null;
+	/** Why the last party ended for this device, to tell the user. */
+	closedReason: string | null;
+	socket: LobbySocket;
+	createRoom(name: string, guestLimit: GuestLimit): Promise<void>;
+	joinRoom(pin: string, name: string): Promise<void>;
+	/** Leaves the party (a guest) or ends it for everyone (the host). */
+	leave(): void;
 }
 
+export const LobbyContext = createContext<Lobby | null>(null);
+
 export function useLobby(): Lobby {
-  throw new Error('useLobby: not implemented')
+	const lobby = useContext(LobbyContext);
+	if (!lobby) throw new Error("useLobby must be used inside <LobbyProvider>");
+	return lobby;
+}
+
+/** Calls `listener` with every singer's live updates. */
+export function useSingerUpdates(listener: (update: SingerUpdate) => void) {
+	useEffect(() => {
+		socket.on("singer:update", listener);
+		return () => {
+			socket.off("singer:update", listener);
+		};
+	}, [listener]);
 }
