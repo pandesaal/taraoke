@@ -3,7 +3,7 @@
 // follows. The host takes no mic input: singers' phones send their pitch and
 // scores, shown here as the scoreboard (Versus) or one team score (Normal).
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
-import { Crown, Loader2, Play, Volume2 } from "lucide-react";
+import { Crown, Loader2, Play, SkipForward, Volume2 } from "lucide-react";
 import type { PlaybackStatus, QueueItem, RoomState, SingerUpdate } from "../../../shared/events";
 import { primaryButton } from "../../components/styles";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
@@ -152,6 +152,11 @@ function SongStage({ item, song, room }: SongStageProps) {
 		return Math.max(lastLyric, lastNote) + SILENT_SONG_TAIL_MS;
 	}, [song.bgmSrc, song.videoSrc, song.videoLoops, lines, notes]);
 
+	// Live singers, from their phones (see onSinger below).
+	const live = useRef(new Map<string, LiveSinger>());
+	// Goes up on every (re)start; phones reset their scores when it changes.
+	const attempt = useRef(0);
+
 	const report = useCallback(
 		(next: PlaybackStatus) => {
 			const duration = endMs();
@@ -161,6 +166,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 				at: 0,
 				rate: 1,
 				durationMs: Number.isFinite(duration) ? duration : null,
+				attempt: attempt.current,
 			});
 		},
 		[socket, getTimeMs, endMs],
@@ -222,6 +228,9 @@ function SongStage({ item, song, room }: SongStageProps) {
 	}, [pauseClock, changeStatus]);
 
 	const start = useCallback(() => {
+		// A fresh attempt: everyone's score for this song starts over.
+		attempt.current += 1;
+		live.current.clear();
 		resetClock(-leadInMs);
 		scorer.reset();
 		trail.clear();
@@ -299,8 +308,6 @@ function SongStage({ item, song, room }: SongStageProps) {
 		return () => window.clearTimeout(timer);
 	}, [status, socket]);
 
-	// Live singers, from their phones.
-	const live = useRef(new Map<string, LiveSinger>());
 	// Singers with their mic on (or who sang), as of the last scoreboard refresh.
 	const [liveSingers, setLiveSingers] = useState<LiveSinger[]>([]);
 	const onSinger = useCallback(
@@ -481,7 +488,9 @@ function SongStage({ item, song, room }: SongStageProps) {
 				</div>
 			)}
 
-			{status === "finished" && <SongResults room={room} item={item} singers={liveSingers} />}
+			{status === "finished" && (
+				<SongResults room={room} item={item} singers={liveSingers} onNext={() => socket.emit("queue:skip")} />
+			)}
 		</>
 	);
 }
@@ -531,10 +540,13 @@ function SongResults({
 	room,
 	item,
 	singers,
+	onNext,
 }: {
 	room: RoomState;
 	item: QueueItem;
 	singers: LiveSinger[];
+	/** Skips the rest of the results and brings up the next song. */
+	onNext: () => void;
 }) {
 	// Final scores as phones submit them; live scores until they do.
 	const final = room.results.find((r) => r.queueItemId === item.id)?.scores ?? [];
@@ -582,9 +594,15 @@ function SongResults({
 							</div>
 						</div>
 					)}
-					<p className="text-sm text-white/50">
-						{room.queue[0] ? `Up next: ${room.queue[0].title}` : "Add more songs to keep the party going."}
-					</p>
+					<div className="flex flex-wrap items-center justify-between gap-3">
+						<p className="text-sm text-white/50">
+							{room.queue[0] ? `Up next: ${room.queue[0].title}` : "Add more songs to keep the party going."}
+						</p>
+						<button type="button" onClick={onNext} className={primaryButton}>
+							{room.queue[0] ? "Next song" : "Done"}
+							<SkipForward size={16} fill="currentColor" />
+						</button>
+					</div>
 				</div>
 			</div>
 		</div>

@@ -121,7 +121,7 @@ export function attachLobby(io: LobbyServer) {
 		const advance = (target: Room) => {
 			target.state.current = target.state.queue.shift() ?? null;
 			target.state.playback = target.state.current
-				? { status: "loading", positionMs: 0, at: Date.now(), rate: 1, durationMs: null }
+				? { status: "loading", positionMs: 0, at: Date.now(), rate: 1, durationMs: null, attempt: 0 }
 				: null;
 		};
 
@@ -254,6 +254,12 @@ export function attachLobby(io: LobbyServer) {
 
 		socket.on("playback:report", (playback) => {
 			if (!room || !isHost() || !room.state.current) return;
+			const attempt = Number(playback.attempt) || 0;
+			// The song was restarted: the scores from the last go don't count any more.
+			if (attempt > (room.state.playback?.attempt ?? 0)) {
+				const currentId = room.state.current.id;
+				room.state.results = room.state.results.filter((r) => r.queueItemId !== currentId);
+			}
 			room.state.playback = {
 				status: playback.status,
 				positionMs: Number(playback.positionMs) || 0,
@@ -261,6 +267,7 @@ export function attachLobby(io: LobbyServer) {
 				at: Date.now(),
 				rate: Number(playback.rate) || 1,
 				durationMs: Number.isFinite(playback.durationMs) ? Number(playback.durationMs) : null,
+				attempt,
 			};
 			broadcast(room);
 		});

@@ -42,7 +42,8 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 	const playback = room?.playback ?? null;
 	const [loaded, setLoaded] = useState<{ itemId: string; song: Song } | null>(null);
 	const [micWanted, setMicWanted] = useState(false);
-	const [liveScore, setLiveScore] = useState({ itemId: "", score: 0 });
+	// Tagged with the song and attempt it's for, so a new song or a restart shows 0.
+	const [liveScore, setLiveScore] = useState({ key: "", score: 0 });
 	const [singers, setSingers] = useState<OtherSinger[]>([]);
 	const [showScreen, setShowScreen] = useState(true);
 	const [showVideo, setShowVideo] = useState(true);
@@ -88,8 +89,12 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		finalSent: false,
 	});
 
-	// A new song (or none): send the score so far for a song that was skipped, then start fresh.
+	// A new song (or none), or the same song restarted: start fresh. A song that was
+	// skipped first gets the score so far; a restarted one is simply sung again.
 	const songItemId = song ? item?.id ?? "" : "";
+	const attempt = playback?.attempt ?? 0;
+	// Changes whenever this phone's score should start over.
+	const scoreKey = `${songItemId}#${attempt}`;
 	useEffect(() => {
 		const previous = sung.current;
 		if (previous.itemId && previous.itemId !== songItemId && previous.joined && !previous.finalSent) {
@@ -99,9 +104,11 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 				sang: previous.sangMs >= SANG_MS,
 			});
 		}
+		scorer.reset();
 		trail.clear();
 		sung.current = { itemId: songItemId, scorer, sangMs: 0, lastTimeMs: 0, midi: null, joined: false, finalSent: false };
-	}, [songItemId, scorer, trail, socket]);
+		// attempt is part of the key: a restart resets everything here too.
+	}, [songItemId, attempt, scorer, trail, socket]);
 
 	const getTimeMs = useCallback(() => (playbackRef.current ? playbackTimeMs(playbackRef.current) : 0), []);
 
@@ -173,7 +180,7 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 			const s = sung.current;
 			if (!micOnRef.current && !s.joined) return;
 			const live = scorer.resultUntil(getTimeMs() - latency.totalMs()).score;
-			setLiveScore({ itemId, score: live });
+			setLiveScore({ key: scoreKey, score: live });
 			socket.emit("singer:update", {
 				queueItemId: itemId,
 				timeMs: s.lastTimeMs,
@@ -184,7 +191,7 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 			});
 		}, UPDATE_MS);
 		return () => window.clearInterval(timer);
-	}, [itemId, song, playback?.status, scorer, latency, getTimeMs, socket]);
+	}, [itemId, scoreKey, song, playback?.status, scorer, latency, getTimeMs, socket]);
 
 	// The final score, when the song ends.
 	useEffect(() => {
@@ -235,7 +242,7 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		micOn,
 		micStatus: mic.status,
 		toggleMic,
-		score: liveScore.itemId === songItemId ? liveScore.score : 0,
+		score: liveScore.key === scoreKey ? liveScore.score : 0,
 		singers,
 		showScreen,
 		setShowScreen,

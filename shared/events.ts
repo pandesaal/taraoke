@@ -46,6 +46,8 @@ export interface Playback {
 	rate: number;
 	/** Length of the song, once the host knows it. */
 	durationMs: number | null;
+	/** Goes up each time the song (re)starts, so phones know to reset their scores. */
+	attempt: number;
 }
 
 /** A singer's result for one song. */

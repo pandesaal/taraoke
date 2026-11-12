@@ -2,7 +2,7 @@
 // second screen with the video, notes, lyrics and scoreboard.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Eye, EyeOff, Film, Loader2, Pause, Play, TriangleAlert } from "lucide-react";
+import { Eye, EyeOff, Film, Loader2, Pause, Play, SkipForward, TriangleAlert } from "lucide-react";
 import { primaryButton } from "../../components/styles";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
 import { setLyricProgress } from "../lyrics/lyricWipe";
@@ -52,6 +52,8 @@ export function MicPage() {
 					)}
 					{!micOn && <p className="text-sm text-white/60">Turn your mic on below to sing along.</p>}
 				</div>
+			) : playback?.status === "finished" ? (
+				<SongFinished />
 			) : showScreen ? (
 				<SecondScreen showVideo={showVideo} />
 			) : (
@@ -88,7 +90,7 @@ export function MicPage() {
 						)}
 					</div>
 				</div>
-				{onStage && (
+				{onStage && playback?.status !== "finished" && (
 					<div className="flex items-center justify-center gap-6 text-sm text-white/70">
 						<label className="flex items-center gap-2">
 							{showScreen ? <Eye size={16} /> : <EyeOff size={16} />} Screen
@@ -103,6 +105,35 @@ export function MicPage() {
 					</div>
 				)}
 			</div>
+		</div>
+	);
+}
+
+/** After a song: your score from it, and a way to move the party on. */
+function SongFinished() {
+	const { room, me, socket } = useLobby();
+	if (!room?.current) return null;
+	const result = room.results.find((r) => r.queueItemId === room.current?.id);
+	const mine = result?.scores.find((s) => s.playerId === me?.id);
+	const next = room.queue[0];
+
+	return (
+		<div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+			<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">Song finished</p>
+			<p className="text-3xl">{room.current.title}</p>
+			{mine?.sang ? (
+				<p className="flex flex-col items-center">
+					<span className="text-white/60">Your score</span>
+					<span className="font-display text-7xl leading-none text-brand tabular-nums">{mine.score}</span>
+				</p>
+			) : (
+				<p className="text-white/60">You sat this one out. Check the big screen for the results!</p>
+			)}
+			<button type="button" onClick={() => socket.emit("queue:skip")} className={primaryButton}>
+				{next ? "Next song" : "Done"}
+				<SkipForward size={16} fill="currentColor" />
+			</button>
+			<p className="text-sm text-white/50">{next ? `Up next: ${next.title}` : "Add more songs from Discover."}</p>
 		</div>
 	);
 }

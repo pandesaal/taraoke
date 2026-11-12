@@ -46,7 +46,7 @@ export function HostParty() {
 	// Name of the last person turned away because the party was full, shown for a moment.
 	const [turnedAway, setTurnedAway] = useState<string | null>(null);
 	// "exit": leave the party for the mode picker. "new": end it to make another.
-	const [confirming, setConfirming] = useState<"exit" | "new" | null>(null);
+	const [confirming, setConfirming] = useState<"exit" | "new" | "restart" | null>(null);
 	// Where to go once this device has ended its party.
 	const [exitTo, setExitTo] = useState("/");
 	const onStage = location.pathname === BASE || location.pathname === `${BASE}/`;
@@ -144,7 +144,11 @@ export function HostParty() {
 				)}
 			</div>
 
-			<PlayerBar fullscreen={fullscreen} onFullscreen={toggleFullscreen} onCommand={(c) => socket.emit("playback:command", c)} />
+			<PlayerBar
+				fullscreen={fullscreen}
+				onFullscreen={toggleFullscreen}
+				onCommand={(c) => (c === "restart" ? setConfirming("restart") : socket.emit("playback:command", c))}
+			/>
 
 			{confirming === "exit" && (
 				<ConfirmModal
@@ -152,6 +156,18 @@ export function HostParty() {
 					message={<>This ends "{room.name}" for everyone and takes this screen back to choosing how to play.</>}
 					confirmLabel="End party"
 					onConfirm={() => endParty("/")}
+					onClose={() => setConfirming(null)}
+				/>
+			)}
+			{confirming === "restart" && room.current && (
+				<ConfirmModal
+					title="Restart the song?"
+					message={<>"{room.current.title}" starts over, and everyone's score for it resets.</>}
+					confirmLabel="Restart"
+					onConfirm={() => {
+						setConfirming(null);
+						socket.emit("playback:command", "restart");
+					}}
 					onClose={() => setConfirming(null)}
 				/>
 			)}
