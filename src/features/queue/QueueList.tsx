@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Ellipsis, Trash2, X } from "lucide-react";
 import type { Playback, QueueItem, RoomState } from "../../../shared/events";
+import { SongCover } from "../../components/SongCover";
 import { playbackTimeMs } from "../../lib/serverClock";
 import { formatTime } from "../../lib/format";
 import { useQueue } from "./useQueue";
@@ -48,8 +49,17 @@ export function NowSinging({ room }: { room: RoomState }) {
 	return (
 		<div className="relative rounded-b-3xl bg-brand px-6 pt-8 pb-5 shadow-lg shadow-pink/20 sm:rounded-3xl">
 			<p className="text-sm text-white/90">Currently singing…</p>
-			<p className="truncate font-display text-3xl tracking-wide">{room.current.title}</p>
-			<p className="truncate text-sm text-white/90">{room.current.artist}</p>
+			<div className="mt-1 flex items-center gap-4">
+				<SongCover
+					songId={room.current.songId}
+					hasCover={room.current.cover === true}
+					className="size-16 rounded-xl shadow-md shadow-black/20"
+				/>
+				<div className="min-w-0">
+					<p className="truncate font-display text-3xl tracking-wide">{room.current.title}</p>
+					<p className="truncate text-sm text-white/90">{room.current.artist}</p>
+				</div>
+			</div>
 			<PlaybackProgress playback={room.playback} className="mt-3" />
 			<button
 				type="button"
@@ -69,6 +79,7 @@ function QueueRow({ item, index, count, addedBy }: { item: QueueItem; index: num
 	const menu = "flex w-full cursor-pointer items-center gap-2 px-4 py-2 text-left text-sm hover:bg-white/10 disabled:cursor-default disabled:opacity-30";
 	return (
 		<li className="relative flex items-center gap-3 py-2">
+			<SongCover songId={item.songId} hasCover={item.cover === true} colorIndex={index} iconSize={20} className="size-12 rounded-lg" />
 			<div className="min-w-0 flex-1">
 				<p className="truncate text-xl">{item.title}</p>
 				<p className="truncate text-sm text-white/60">

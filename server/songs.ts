@@ -10,7 +10,14 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import express, { type Request, type Response } from "express";
 import mongoose from "mongoose";
-import { SONG_FILE_KINDS, type SongFileKind, type SongRecord, type SongUpdate } from "../shared/songs.ts";
+import {
+	SONG_FILE_KINDS,
+	type SongFileKind,
+	type SongRecord,
+	type SongUpdate,
+	type StoredFileKind,
+} from "../shared/songs.ts";
+import { findCover } from "./covers.ts";
 import { SongModel } from "./songModel.ts";
 
 const MONGODB_URI = process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017";
@@ -18,7 +25,7 @@ const MONGODB_DB = process.env.MONGODB_DB ?? "taraoke";
 
 interface FileMetadata {
 	songId: string;
-	kind: SongFileKind;
+	kind: StoredFileKind;
 	contentType: string;
 }
 
@@ -30,6 +37,35 @@ export async function connectSongs() {
 	await mongoose.connection.collection("songFiles.files").createIndex({ "metadata.songId": 1, "metadata.kind": 1 });
 	console.log(`[songs] Connected to MongoDB database "${MONGODB_DB}"`);
 	void cacheAllFiles();
+	// Songs saved before covers were added, or whose lookup failed (e.g. offline).
+	for (const song of await SongModel.find({ cover: { $exists: false } }, { id: 1 })) queueCoverLookup(song.id);
+}
+
+const STORED_FILE_KINDS: readonly StoredFileKind[] = [...SONG_FILE_KINDS, "cover"];
+// iTunes allows roughly 20 searches a minute, so lookups run one at a time, spaced out.
+const COVER_LOOKUP_GAP_MS = 3500;
+let coverLookups = Promise.resolve();
+
+/** Finds the song's album cover in the background and saves it as its "cover" file. */
+function queueCoverLookup(songId: string) {
+	coverLookups = coverLookups
+		.then(() => lookUpCover(songId))
+		.catch((err) => console.error(`[covers] Lookup failed for ${songId}, will retry on restart:`, err))
+		.then(() => new Promise((resolve) => setTimeout(resolve, COVER_LOOKUP_GAP_MS)));
+}
+
+async function lookUpCover(songId: string) {
+	const song = await SongModel.findOne({ id: songId }, { title: 1, artist: 1 });
+	if (!song) return;
+	const found = await findCover(song.title, song.artist);
+	await deleteFiles(songId, "cover");
+	if (found) {
+		const metadata: FileMetadata = { songId, kind: "cover", contentType: found.contentType };
+		await pipeline(Readable.from(Buffer.from(found.image)), bucket().openUploadStream(`${songId}/cover`, { metadata }));
+	}
+	// The title or artist may have changed meanwhile; that change queued its own lookup.
+	await SongModel.updateOne({ id: songId }, { $set: { cover: found ? "itunes" : "none" } });
+	console.log(`[covers] ${song.artist} - ${song.title}: ${found ? `found (${found.album})` : "no match"}`);
 }
 
 /** Copies every song's files to disk ahead of time, one at a time, so no song has to load from the database when it's played. */
@@ -89,7 +125,7 @@ function cacheInBackground(file: StoredFile) {
 	copying.set(key, copy);
 }
 
-async function findFile(songId: string, kind: SongFileKind) {
+async function findFile(songId: string, kind: StoredFileKind) {
 	const key = `${songId}/${kind}`;
 	const known = fileLookups.get(key);
 	if (known) return known;
@@ -102,10 +138,10 @@ async function findFile(songId: string, kind: SongFileKind) {
 	return file;
 }
 
-async function deleteFiles(songId: string, kind?: SongFileKind) {
+async function deleteFiles(songId: string, kind?: StoredFileKind) {
 	const files = bucket();
 	const filter = kind ? { "metadata.songId": songId, "metadata.kind": kind } : { "metadata.songId": songId };
-	for (const k of kind ? [kind] : SONG_FILE_KINDS) fileLookups.delete(`${songId}/${k}`);
+	for (const k of kind ? [kind] : STORED_FILE_KINDS) fileLookups.delete(`${songId}/${k}`);
 	for await (const file of files.find(filter)) {
 		await files.delete(file._id);
 		await rm(cachePath(file), { force: true });
@@ -113,6 +149,7 @@ async function deleteFiles(songId: string, kind?: SongFileKind) {
 }
 
 const isKind = (kind: string): kind is SongFileKind => (SONG_FILE_KINDS as readonly string[]).includes(kind);
+const isStoredKind = (kind: string): kind is StoredFileKind => (STORED_FILE_KINDS as readonly string[]).includes(kind);
 
 function fail(res: Response, err: unknown) {
 	console.error("[songs]", err);
@@ -165,8 +202,10 @@ songsRouter.get("/:id", async (req, res) => {
 songsRouter.post("/", express.json({ limit: "20mb" }), async (req, res) => {
 	try {
 		// The schema drops unknown fields and checks the rest.
-		const song = await SongModel.create({ ...(req.body as Partial<SongRecord>), files: [] });
+		// The cover is the server's to find (below), not the client's to set.
+		const song = await SongModel.create({ ...(req.body as Partial<SongRecord>), cover: undefined, files: [] });
 		res.status(201).json(song);
+		queueCoverLookup(song.id);
 	} catch (err) {
 		fail(res, err);
 	}
@@ -179,9 +218,12 @@ songsRouter.patch("/:id", express.json({ limit: "20mb" }), async (req, res) => {
 		if (body?.[key] !== undefined) Object.assign(update, { [key]: body[key] });
 	}
 	try {
+		const before = await SongModel.findOne({ id: req.params.id }, { title: 1, artist: 1 });
 		const song = await SongModel.findOneAndUpdate({ id: req.params.id }, { $set: update }, { new: true, runValidators: true });
 		if (song) res.json(song);
 		else res.status(404).json({ error: "Song not found" });
+		// A corrected title or artist may match a different album.
+		if (song && before && (before.title !== song.title || before.artist !== song.artist)) queueCoverLookup(song.id);
 	} catch (err) {
 		fail(res, err);
 	}
@@ -228,7 +270,7 @@ songsRouter.put("/:id/files/:kind", async (req: Request<{ id: string; kind: stri
 // Served from the disk copy once there is one (see cacheInBackground).
 songsRouter.get("/:id/files/:kind", async (req: Request<{ id: string; kind: string }>, res) => {
 	const { id, kind } = req.params;
-	if (!isKind(kind)) {
+	if (!isStoredKind(kind)) {
 		res.status(400).json({ error: `Unknown file kind "${kind}"` });
 		return;
 	}
@@ -244,7 +286,8 @@ songsRouter.get("/:id/files/:kind", async (req: Request<{ id: string; kind: stri
 		res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 		res.setHeader("Content-Type", metadata.contentType);
 		res.setHeader("Accept-Ranges", "bytes");
-		res.setHeader("Cache-Control", "private, max-age=3600");
+		// A cover is replaced in place when the title or artist is corrected, so it's always rechecked.
+		res.setHeader("Cache-Control", kind === "cover" ? "no-cache" : "private, max-age=3600");
 
 		if (await isCached(file)) {
 			// sendFile handles Range requests itself, and keeps the headers set above.

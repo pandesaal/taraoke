@@ -24,6 +24,7 @@ import { PlayerIcon } from "../lobby/ui";
 import { useLobby, useSingerUpdates } from "../lobby/useLobby";
 import { joinUrl } from "../../lib/device";
 import { onHostCommand } from "./hostCommands";
+import { SongCover } from "../../components/SongCover";
 
 // See KaraokeStage for what these do; the host keeps media in sync the same way.
 const VIDEO_IN_SYNC_MS = 40;
@@ -501,6 +502,13 @@ function SongStage({ item, song, room }: SongStageProps) {
 
 			{(status === "loading" || status === "ready") && (
 				<div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-ink/85 p-6 text-center backdrop-blur-sm">
+					{item.cover && (
+						<SongCover
+							songId={item.songId}
+							hasCover
+							className="size-40 rounded-2xl shadow-2xl shadow-black/50 md:size-48"
+						/>
+					)}
 					<div>
 						<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">
 							Up next

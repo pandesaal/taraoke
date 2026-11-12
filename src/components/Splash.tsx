@@ -7,7 +7,7 @@ export function Splash({ message = "Getting started…" }: { message?: string })
 			<img
 				src={logo}
 				alt="Tara-oke"
-				className="size-32 animate-pulse rounded-[2rem] shadow-2xl shadow-pink/30"
+				className="size-32 animate-pulse rounded-4xl shadow-2xl shadow-pink/30"
 			/>
 			<p className="text-lg text-white/80">{message}</p>
 		</div>

@@ -19,6 +19,8 @@ export interface QueueItem {
 	songId: string;
 	title: string;
 	artist: string;
+	/** Whether the song has an album cover (see SongRecord.cover). */
+	cover?: boolean;
 	/** Player id. */
 	addedBy: string;
 }
@@ -135,7 +137,7 @@ export interface ClientToServerEvents {
 	"room:kick": (playerId: string) => void;
 	"room:end": () => void;
 
-	"queue:add": (song: { songId: string; title: string; artist: string }) => void;
+	"queue:add": (song: { songId: string; title: string; artist: string; cover?: boolean }) => void;
 	"queue:remove": (queueItemId: string) => void;
 	"queue:move": (queueItemId: string, toIndex: number) => void;
 	/** Ends the current song (if any) and puts the next one on stage. */

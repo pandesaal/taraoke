@@ -4,6 +4,8 @@
 export const SONG_FILE_KINDS = ["video", "bgm", "vocals"] as const;
 /** video: the uploaded file (a music video, or just audio such as an MP3). bgm: backing track. vocals: isolated vocals. */
 export type SongFileKind = (typeof SONG_FILE_KINDS)[number];
+/** Every file a song can have: the uploads above, plus the album cover the server finds itself (optional). */
+export type StoredFileKind = SongFileKind | "cover";
 
 export interface SongNote {
 	startMs: number;
@@ -27,6 +29,11 @@ export interface SongRecord {
 	/** MIME type and name of the uploaded file, to tell audio-only uploads from videos. */
 	videoType: string;
 	videoName: string;
+	/**
+	 * Album cover, found on iTunes and served as the "cover" file. "none": looked up,
+	 * nothing matched. Missing: not looked up yet (the server does it in the background).
+	 */
+	cover?: "itunes" | "none";
 	/** Which files have finished uploading. A song is only listed once all of them have. */
 	files: SongFileKind[];
 }

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { MAX_GUESTS } from "../../../shared/events";
 import { BrandHeader } from "../../components/BrandHeader";
+import { SongCover } from "../../components/SongCover";
 import { Splash } from "../../components/Splash";
 import { PlaybackProgress } from "../queue/QueueList";
 import { useQueue } from "../queue/useQueue";
@@ -216,11 +217,21 @@ function PlayerBar({
 	return (
 		<footer className="bg-linear-to-b from-orange to-pink text-white">
 			<div className="mx-auto flex h-20 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
-				<div className="w-28 min-w-0 sm:w-44">
-					<p className="truncate font-display text-xl leading-none tracking-wide">
-						{current?.title ?? "-"}
-					</p>
-					<p className="truncate text-xs text-white/90">{current?.artist ?? "-"}</p>
+				<div className="flex w-28 min-w-0 items-center gap-3 sm:w-60">
+					{current && (
+						<SongCover
+							songId={current.songId}
+							hasCover={current.cover === true}
+							iconSize={20}
+							className="hidden size-12 rounded-md shadow-md shadow-black/20 sm:flex"
+						/>
+					)}
+					<div className="min-w-0">
+						<p className="truncate font-display text-xl leading-none tracking-wide">
+							{current?.title ?? "-"}
+						</p>
+						<p className="truncate text-xs text-white/90">{current?.artist ?? "-"}</p>
+					</div>
 				</div>
 				<div className="flex min-w-0 flex-1 flex-col items-center gap-1">
 					<div className="flex items-center gap-3">

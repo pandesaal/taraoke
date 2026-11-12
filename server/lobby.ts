@@ -218,6 +218,7 @@ export function attachLobby(io: LobbyServer) {
 				songId: song.songId,
 				title: String(song.title ?? "Untitled"),
 				artist: String(song.artist ?? ""),
+				cover: song.cover === true,
 				addedBy: player.id,
 			});
 			// Nothing on stage yet: this song goes straight up.

@@ -2,7 +2,7 @@
 // server/songs.ts) so the pipeline only runs once per video and songs are
 // shared by everyone using the same server.
 import { SERVER_URL } from "../lib/serverUrl";
-import type { SongFileKind, SongRecord, SongUpdate } from "../../shared/songs";
+import type { SongFileKind, SongRecord, SongUpdate, StoredFileKind } from "../../shared/songs";
 import { backgroundFor } from "./backgrounds";
 import type { Song } from "./song";
 
@@ -37,7 +37,7 @@ const json = (method: string, body: unknown): RequestInit => ({
 	body: JSON.stringify(body),
 });
 
-export function fileUrl(id: string, kind: SongFileKind) {
+export function fileUrl(id: string, kind: StoredFileKind) {
 	return `${API}/${encodeURIComponent(id)}/files/${kind}`;
 }
 

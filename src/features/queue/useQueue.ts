@@ -1,12 +1,14 @@
 // Shared song queue. Anyone in the party can add, remove, reorder and skip;
 // the server broadcasts the new order to everyone via 'room:state'.
 import type { QueueItem } from "../../../shared/events";
+import type { SongRecord } from "../../../shared/songs";
 import { useLobby } from "../lobby/useLobby";
 
 export interface SongRef {
 	id: string;
 	title: string;
 	artist: string;
+	cover?: SongRecord["cover"];
 }
 
 export interface Queue {
@@ -26,7 +28,13 @@ export function useQueue(): Queue {
 	return {
 		items: room?.queue ?? [],
 		current: room?.current ?? null,
-		add: (song) => socket.emit("queue:add", { songId: song.id, title: song.title, artist: song.artist }),
+		add: (song) =>
+			socket.emit("queue:add", {
+				songId: song.id,
+				title: song.title,
+				artist: song.artist,
+				cover: song.cover === "itunes",
+			}),
 		remove: (id) => socket.emit("queue:remove", id),
 		move: (id, toIndex) => socket.emit("queue:move", id, toIndex),
 		skip: () => socket.emit("queue:skip"),

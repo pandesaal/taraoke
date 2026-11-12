@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ListMusic, ListPlus, Loader2, Music, Play, Search, Trash2, Upload } from "lucide-react";
+import { SongCover } from "../../components/SongCover";
 import { brandIconButton, panel, primaryButton, secondaryButton, textField } from "../../components/styles";
 import { listBrowserSongs, moveToServer, type BrowserSong } from "../../songs/browserSongs";
 import { demoSongs, isDemoSong } from "../../songs/demoSongs";
@@ -8,9 +9,6 @@ import { deleteSong, listSongs, updateSong, type StoredSong } from "../../songs/
 import { KaraokeStage } from "../stage/KaraokeStage";
 import { LyricsEditor } from "./LyricsEditor";
 import { useSongPlayer } from "./useSongPlayer";
-
-// Song thumbnails cycle through the brand colours, like the song list in the designs.
-const THUMBNAIL_COLORS = ["bg-magenta", "bg-sunny", "bg-flame"];
 
 /** Offers to move songs saved in this browser by older versions of the app into the songbook. */
 function BrowserSongsNotice({ onMoved }: { onMoved: () => void }) {
@@ -173,13 +171,12 @@ export function SongbookPage() {
 							className={`${panel} flex items-center gap-3 p-3 pr-3 transition sm:gap-4 sm:pr-4 hover:bg-ink-700 ${
 								editing?.id === song.id ? "ring-2 ring-magenta" : ""
 							}`}>
-							<span
-								aria-hidden
-								className={`flex size-12 shrink-0 items-center justify-center rounded-2xl text-ink/70 sm:size-16 ${
-									THUMBNAIL_COLORS[songs.indexOf(song) % THUMBNAIL_COLORS.length]
-								}`}>
-								<Music size={26} strokeWidth={2.5} />
-							</span>
+							<SongCover
+								songId={song.id}
+								hasCover={song.cover === "itunes"}
+								colorIndex={songs.indexOf(song)}
+								className="size-12 rounded-2xl sm:size-16"
+							/>
 							<div className="min-w-0 flex-1">
 								<p className="truncate text-xl font-semibold">{song.title}</p>
 								<p className="truncate text-white/50">

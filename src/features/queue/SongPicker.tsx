@@ -1,12 +1,11 @@
 // Discover: search the songbook and add songs to the party queue.
 import { useEffect, useState } from "react";
-import { Check, ListPlus, Loader2, Music, Search } from "lucide-react";
+import { Check, ListPlus, Loader2, Search } from "lucide-react";
+import { SongCover } from "../../components/SongCover";
 import { textField } from "../../components/styles";
 import { listSongs, type StoredSong } from "../../songs/library";
 import { useQueue } from "./useQueue";
 
-// Song thumbnails cycle through the brand colours, like the song list in the designs.
-const THUMBNAIL_COLORS = ["bg-magenta", "bg-sunny", "bg-flame"];
 // How long the tick shows after adding a song.
 const ADDED_MS = 1500;
 
@@ -56,13 +55,12 @@ export function SongPicker({ compact = false }: { compact?: boolean }) {
 				<ul className={`grid gap-4 ${compact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"}`}>
 					{shown.map((song, i) => (
 						<li key={song.id} className="flex items-center gap-4">
-							<span
-								aria-hidden
-								className={`flex size-16 shrink-0 items-center justify-center rounded-lg text-ink/60 sm:size-20 ${
-									THUMBNAIL_COLORS[i % THUMBNAIL_COLORS.length]
-								}`}>
-								<Music size={26} strokeWidth={2.5} />
-							</span>
+							<SongCover
+								songId={song.id}
+								hasCover={song.cover === "itunes"}
+								colorIndex={i}
+								className="size-16 rounded-lg sm:size-20"
+							/>
 							<div className="min-w-0 flex-1">
 								<p className="truncate text-lg font-medium">{song.title}</p>
 								<p className="truncate text-sm text-white/60">{song.artist || "Unknown artist"}</p>
