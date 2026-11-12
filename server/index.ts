@@ -1,5 +1,7 @@
 import "./env.ts";
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
 import cors from "cors";
 import express from "express";
 import { Server } from "socket.io";
@@ -31,6 +33,23 @@ app.post("/api/transcribe", express.raw({ type: "audio/wav", limit: "100mb" }), 
 });
 
 app.use("/api/songs", songsRouter);
+
+// The built web app (npm run build), when there is one: in production the app
+// and the server share one address, like the dev proxy does. Any other path is
+// a page the app draws itself (/join/123456 and so on), so it gets index.html.
+const WEB_APP = fileURLToPath(new URL("../dist", import.meta.url));
+if (existsSync(`${WEB_APP}/index.html`)) {
+	// Same as the dev server (vite.config.ts): lets vocal separation use several threads.
+	app.use((_req, res, next) => {
+		res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+		res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+		next();
+	});
+	app.use(express.static(WEB_APP, { index: false }));
+	app.get("/{*page}", (_req, res) => {
+		res.sendFile(`${WEB_APP}/index.html`);
+	});
+}
 
 const httpServer = createServer(app);
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
