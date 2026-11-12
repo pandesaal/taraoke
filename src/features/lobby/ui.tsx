@@ -94,3 +94,36 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
 		</button>
 	);
 }
+
+/** "Are you sure?" before something that can't be undone, like ending the party. */
+export function ConfirmModal({
+	title,
+	message,
+	confirmLabel,
+	onConfirm,
+	onClose,
+}: {
+	title: string;
+	message: ReactNode;
+	confirmLabel: string;
+	onConfirm: () => void;
+	onClose: () => void;
+}) {
+	return (
+		<Modal title={title} onClose={onClose}>
+			<p className="text-white/80">{message}</p>
+			<div className="mt-6 flex flex-wrap justify-end gap-3">
+				<button type="button" onClick={onClose} className={secondaryButton}>
+					Cancel
+				</button>
+				<button
+					type="button"
+					onClick={onConfirm}
+					autoFocus
+					className="inline-flex cursor-pointer items-center justify-center rounded-full bg-flame px-5 py-2 font-semibold transition hover:brightness-110">
+					{confirmLabel}
+				</button>
+			</div>
+		</Modal>
+	);
+}

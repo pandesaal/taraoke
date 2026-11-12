@@ -67,7 +67,7 @@ export function AppHeader({ className = "" }: { className?: string }) {
 			ref={headerRef}
 			className={`relative z-30 bg-white text-ink shadow-lg shadow-black/20 ${className}`}>
 			<div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
-				<Link to="/?pick" aria-label="Tara-oke: change how this device is used" className="flex items-center gap-3">
+				<Link to="/" aria-label="Tara-oke: choose how to play" className="flex items-center gap-3">
 					<img src={logo} alt="" className="size-10 rounded-xl" />
 					<span className="hidden font-display text-2xl tracking-wide whitespace-nowrap text-brand md:inline">
 						Tara-oke

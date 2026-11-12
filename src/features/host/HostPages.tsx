@@ -5,7 +5,7 @@ import { Trash2 } from "lucide-react";
 import { MAX_GUESTS } from "../../../shared/events";
 import { joinUrl } from "../../lib/device";
 import { JoinQr } from "../lobby/JoinQr";
-import { PlayerIcon, Toggle } from "../lobby/ui";
+import { ConfirmModal, PlayerIcon, Toggle } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
 import { NowSinging, UpNext } from "../queue/QueueList";
 import { SongPicker } from "../queue/SongPicker";
@@ -36,6 +36,7 @@ export function HostSettings() {
 	const { room, me, socket, leave } = useLobby();
 	const navigate = useNavigate();
 	const [name, setName] = useState(room?.name ?? "");
+	const [ending, setEnding] = useState(false);
 	if (!room) return null;
 
 	const guests = room.players.filter((p) => p.role === "singer");
@@ -106,15 +107,22 @@ export function HostSettings() {
 				{me?.role === "host" && (
 					<button
 						type="button"
-						onClick={() => {
-							if (confirm(`End "${room.name}" for everyone?`)) {
-								leave();
-								navigate("/host");
-							}
-						}}
+						onClick={() => setEnding(true)}
 						className="w-fit cursor-pointer rounded-full bg-flame px-6 py-2 font-semibold transition hover:brightness-110">
 						End Party
 					</button>
+				)}
+				{ending && (
+					<ConfirmModal
+						title="End the party?"
+						message={<>This ends "{room.name}" for everyone and takes this screen back to choosing how to play.</>}
+						confirmLabel="End party"
+						onConfirm={() => {
+							leave();
+							navigate("/");
+						}}
+						onClose={() => setEnding(false)}
+					/>
 				)}
 			</div>
 

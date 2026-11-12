@@ -103,7 +103,7 @@ export function CreatePartyPage() {
 								{busy && <Loader2 size={18} className="animate-spin" />}
 								Create Party
 							</button>
-							<Link to="/?pick" className={secondaryButton}>
+							<Link to="/" className={secondaryButton}>
 								Back
 							</Link>
 						</div>

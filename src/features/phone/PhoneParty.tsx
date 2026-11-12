@@ -7,7 +7,7 @@ import { Splash } from "../../components/Splash";
 import { primaryButton } from "../../components/styles";
 import { joinUrl } from "../../lib/device";
 import { JoinQr } from "../lobby/JoinQr";
-import { Modal } from "../lobby/ui";
+import { ConfirmModal, Modal } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
 import { NowSinging, UpNext } from "../queue/QueueList";
 import { SongPicker } from "../queue/SongPicker";
@@ -15,16 +15,18 @@ import { PhoneSingerProvider } from "./PhoneSingerProvider";
 
 export function PhoneParty() {
 	const { status, room, me, leave } = useLobby();
+	const [leaving, setLeaving] = useState(false);
 
 	if (status === "resuming") return <Splash />;
-	if (!room || !me) return <Navigate to="/join" replace />;
+	// Not in a party (left, removed, or it ended): back to choosing how to play.
+	if (!room || !me) return <Navigate to="/" replace />;
 	if (me.role === "host") return <Navigate to="/host/party" replace />;
 
 	return (
 		<PhoneSingerProvider>
 			<div className="flex h-svh flex-col">
 				<header className="flex items-center gap-3 bg-white px-4 py-2 text-ink">
-					<Link to="/?pick" aria-label="Tara-oke: change how this device is used">
+					<Link to="/party" aria-label="Tara-oke: back to the mic">
 						<img src={logo} alt="" className="size-8 rounded-lg" />
 					</Link>
 					<div className="min-w-0 flex-1">
@@ -35,7 +37,7 @@ export function PhoneParty() {
 					</div>
 					<button
 						type="button"
-						onClick={() => confirm("Leave the party?") && leave()}
+						onClick={() => setLeaving(true)}
 						className="cursor-pointer rounded-full px-3 py-1 text-sm font-semibold text-orange hover:bg-orange/10">
 						Leave
 					</button>
@@ -50,6 +52,15 @@ export function PhoneParty() {
 				</div>
 				<TabBar />
 			</div>
+			{leaving && (
+				<ConfirmModal
+					title="Leave the party?"
+					message={<>You'll stop singing in "{room.name}". You can scan the QR code again to rejoin.</>}
+					confirmLabel="Leave"
+					onConfirm={leave}
+					onClose={() => setLeaving(false)}
+				/>
+			)}
 		</PhoneSingerProvider>
 	);
 }

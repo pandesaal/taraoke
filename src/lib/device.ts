@@ -1,11 +1,8 @@
-// What this device is for (picked on the start screen) and its party session,
-// remembered in the browser. Storage can be unavailable (private mode), so every
-// access is guarded and the app still works, just without remembering.
+// This device's party session and name, remembered in the browser. Storage can
+// be unavailable (private mode), so every access is guarded and the app still
+// works, just without remembering.
 import type { Session } from "../../shared/events";
 
-export type DeviceRole = "host" | "mic" | "solo";
-
-const ROLE_KEY = "taraoke.role";
 const SESSION_KEY = "taraoke.session";
 const NAME_KEY = "taraoke.name";
 
@@ -24,15 +21,6 @@ function write(key: string, value: string | null) {
 	} catch {
 		// Not remembered; nothing else depends on it.
 	}
-}
-
-export function savedRole(): DeviceRole | null {
-	const role = read(ROLE_KEY);
-	return role === "host" || role === "mic" || role === "solo" ? role : null;
-}
-
-export function saveRole(role: DeviceRole | null) {
-	write(ROLE_KEY, role);
 }
 
 export function savedSession(): Session | null {

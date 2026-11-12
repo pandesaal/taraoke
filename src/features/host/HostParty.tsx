@@ -5,13 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import {
 	Crown,
+	List,
 	ListMusic,
 	LogOut,
 	Maximize,
 	Minimize,
 	Pause,
 	Play,
-	Search,
 	Settings,
 	SkipBack,
 	SkipForward,
@@ -24,6 +24,7 @@ import { BrandHeader } from "../../components/BrandHeader";
 import { Splash } from "../../components/Splash";
 import { PlaybackProgress } from "../queue/QueueList";
 import { useQueue } from "../queue/useQueue";
+import { ConfirmModal } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
 import { HostStage } from "./HostStage";
 
@@ -32,7 +33,7 @@ const BASE = "/host/party";
 const FULL_NOTICE_MS = 8000;
 
 const headerLink = ({ isActive }: { isActive: boolean }) =>
-	`flex size-10 items-center justify-center rounded-full transition ${
+	`flex size-10 cursor-pointer items-center justify-center rounded-full transition ${
 		isActive ? "bg-brand text-white shadow-md shadow-pink/30" : "text-orange hover:bg-orange/10"
 	}`;
 
@@ -44,6 +45,10 @@ export function HostParty() {
 	const [fullscreen, setFullscreen] = useState(false);
 	// Name of the last person turned away because the party was full, shown for a moment.
 	const [turnedAway, setTurnedAway] = useState<string | null>(null);
+	// "exit": leave the party for the mode picker. "new": end it to make another.
+	const [confirming, setConfirming] = useState<"exit" | "new" | null>(null);
+	// Where to go once this device has ended its party.
+	const [exitTo, setExitTo] = useState("/");
 	const onStage = location.pathname === BASE || location.pathname === `${BASE}/`;
 
 	// A new song on stage brings the stage back up.
@@ -72,7 +77,8 @@ export function HostParty() {
 	}, []);
 
 	if (status === "resuming") return <Splash />;
-	if (!room || !me) return <Navigate to="/host" replace />;
+	// Not in a party (it ended, or never started on this device): back to choosing how to play.
+	if (!room || !me) return <Navigate to={exitTo} replace />;
 	if (me.role !== "host") return <Navigate to="/party" replace />;
 
 	const toggleFullscreen = () => {
@@ -83,31 +89,33 @@ export function HostParty() {
 		}
 	};
 
-	const endParty = () => {
-		if (confirm(`End "${room.name}" for everyone?`)) {
-			leave();
-			navigate("/host");
-		}
+	// Ending the party clears the room, and the redirect above then goes to `then`.
+	const endParty = (then: string) => {
+		setConfirming(null);
+		setExitTo(then);
+		leave();
 	};
 
 	return (
 		<div className="flex h-svh flex-col">
-			<BrandHeader>
-				<NavLink to={`${BASE}/discover`} className={headerLink} aria-label="Discover songs" title="Discover">
-					<Search size={22} strokeWidth={2.5} />
-				</NavLink>
-				<NavLink to={`${BASE}/queue`} className={headerLink} aria-label="Queue" title="Queue">
+			<BrandHeader homeTo={BASE}>
+				<NavLink to={`${BASE}/discover`} className={headerLink} aria-label="Songbook" title="Songbook">
 					<ListMusic size={22} strokeWidth={2.5} />
-				</NavLink>
-				<NavLink to={`${BASE}/settings`} className={headerLink} aria-label="Party settings and QR code" title="Party">
-					<SquarePlus size={22} strokeWidth={2.5} />
 				</NavLink>
 				<button
 					type="button"
-					onClick={endParty}
-					aria-label="End party"
-					title="End party"
-					className="flex size-10 cursor-pointer items-center justify-center rounded-full text-orange transition hover:bg-orange/10">
+					onClick={() => setConfirming("new")}
+					aria-label="Make a new party"
+					title="Make a new party"
+					className={headerLink({ isActive: false })}>
+					<SquarePlus size={22} strokeWidth={2.5} />
+				</button>
+				<button
+					type="button"
+					onClick={() => setConfirming("exit")}
+					aria-label="Exit the party"
+					title="Exit"
+					className={headerLink({ isActive: false })}>
 					<LogOut size={22} strokeWidth={2.5} />
 				</button>
 			</BrandHeader>
@@ -137,6 +145,25 @@ export function HostParty() {
 			</div>
 
 			<PlayerBar fullscreen={fullscreen} onFullscreen={toggleFullscreen} onCommand={(c) => socket.emit("playback:command", c)} />
+
+			{confirming === "exit" && (
+				<ConfirmModal
+					title="End the party?"
+					message={<>This ends "{room.name}" for everyone and takes this screen back to choosing how to play.</>}
+					confirmLabel="End party"
+					onConfirm={() => endParty("/")}
+					onClose={() => setConfirming(null)}
+				/>
+			)}
+			{confirming === "new" && (
+				<ConfirmModal
+					title="Make a new party?"
+					message={<>Making a new party will end "{room.name}" for everyone.</>}
+					confirmLabel="End it and make a new one"
+					onConfirm={() => endParty("/host")}
+					onClose={() => setConfirming(null)}
+				/>
+			)}
 		</div>
 	);
 }
@@ -186,7 +213,7 @@ function PlayerBar({
 				</div>
 				<div className="flex items-center gap-1">
 					<NavLink to={`${BASE}/queue`} aria-label="Queue" title="Queue" className={icon}>
-						<ListMusic size={24} />
+						<List size={24} />
 					</NavLink>
 					<button type="button" disabled aria-label="Audio settings (coming soon)" title="Audio settings: coming soon" className={icon}>
 						<SlidersVertical size={24} />

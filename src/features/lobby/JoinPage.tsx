@@ -7,7 +7,7 @@ import { BrandHeader } from "../../components/BrandHeader";
 import { Splash } from "../../components/Splash";
 import { primaryButton } from "../../components/styles";
 import { MAX_GUESTS } from "../../../shared/events";
-import { saveName, saveRole, savedName } from "../../lib/device";
+import { saveName, savedName } from "../../lib/device";
 import { PIN_LENGTH, PinInput } from "./PinInput";
 import { PremiumPopup } from "./ui";
 import { JoinError, useLobby } from "./useLobby";
@@ -40,7 +40,6 @@ export function JoinPage() {
 			if (me) leave();
 			await joinRoom(pin.trim(), name.trim());
 			saveName(name.trim());
-			saveRole("mic");
 			navigate("/party");
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
