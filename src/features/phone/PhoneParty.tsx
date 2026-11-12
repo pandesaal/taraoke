@@ -69,7 +69,7 @@ function TabBar() {
 	const tab = ({ isActive }: { isActive: boolean }) =>
 		`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs font-medium ${isActive ? "text-magenta" : "text-ink"}`;
 	return (
-		<nav aria-label="Party" className="flex items-end bg-white pb-[env(safe-area-inset-bottom)]">
+		<nav aria-label="Party" className="relative z-10 flex items-end bg-white pb-[env(safe-area-inset-bottom)]">
 			<NavLink to="/party/discover" className={tab}>
 				<Search size={26} strokeWidth={2.5} className="text-orange" />
 				Discover

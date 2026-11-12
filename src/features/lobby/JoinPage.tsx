@@ -60,7 +60,8 @@ export function JoinPage() {
 					<div className="flex items-start gap-3 rounded-2xl border border-white/20 p-4 text-white/80">
 						<ScanLine size={28} className="shrink-0 text-orange" />
 						<p>
-							Scan the QR code on the big screen with your phone's camera, or type the party's PIN below.
+							Scan the QR code on the big screen with your phone's camera, or type the party's
+							PIN below.
 						</p>
 					</div>
 				)}
@@ -77,7 +78,7 @@ export function JoinPage() {
 							onChange={(event) => setName(event.target.value)}
 							maxLength={24}
 							autoComplete="nickname"
-							placeholder="sunny"
+							placeholder=""
 							required
 							autoFocus={Boolean(params.pin)}
 							className={field}
@@ -97,7 +98,10 @@ export function JoinPage() {
 			</main>
 
 			{full && (
-				<PremiumPopup feature={`Inviting more than ${MAX_GUESTS} guests`} onClose={() => setFull(false)} />
+				<PremiumPopup
+					feature={`Inviting more than ${MAX_GUESTS} guests`}
+					onClose={() => setFull(false)}
+				/>
 			)}
 		</div>
 	);

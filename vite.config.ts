@@ -22,7 +22,12 @@ const proxy = {
 // https://vite.dev/config/
 export default defineConfig({
 	plugins: [react(), tailwindcss()],
-	server: { headers: crossOriginIsolation, proxy },
+	server: {
+		headers: crossOriginIsolation,
+		proxy,
+		host: true,
+		allowedHosts: [".ngrok-free.app", ".ngrok-free.dev", ".ngrok.app"],
+	},
 	preview: { headers: crossOriginIsolation, proxy },
 	worker: { format: "es" },
 	optimizeDeps: {

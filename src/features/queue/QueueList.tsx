@@ -11,6 +11,7 @@ import { useQueue } from "./useQueue";
 export function PlaybackProgress({ playback, className = "" }: { playback: Playback | null; className?: string }) {
 	const barRef = useRef<HTMLDivElement>(null);
 	const timeRef = useRef<HTMLSpanElement>(null);
+	const totalRef = useRef<HTMLSpanElement>(null);
 	useEffect(() => {
 		let frame = 0;
 		const tick = () => {
@@ -18,7 +19,9 @@ export function PlaybackProgress({ playback, className = "" }: { playback: Playb
 			const time = playback ? Math.max(0, playbackTimeMs(playback)) : 0;
 			const fraction = duration ? Math.min(1, time / duration) : 0;
 			barRef.current?.style.setProperty("width", `${fraction * 100}%`);
-			if (timeRef.current) timeRef.current.textContent = duration ? `${formatTime(time)} / ${formatTime(duration)}` : "";
+			// 0:00 rather than blank before there's a song, so the layout doesn't shift.
+			if (timeRef.current) timeRef.current.textContent = formatTime(duration ? time : 0);
+			if (totalRef.current) totalRef.current.textContent = formatTime(duration ?? 0);
 			frame = requestAnimationFrame(tick);
 		};
 		tick();
@@ -27,12 +30,13 @@ export function PlaybackProgress({ playback, className = "" }: { playback: Playb
 
 	return (
 		<div className={`flex items-center gap-3 ${className}`}>
+			<span ref={timeRef} className="font-mono text-xs text-white/80 tabular-nums" />
 			<div className="h-1 flex-1 rounded-full bg-white/30">
 				<div ref={barRef} className="relative h-full w-0 rounded-full bg-sunny">
 					<span className="absolute top-1/2 right-0 size-3 translate-x-1/2 -translate-y-1/2 rounded-full bg-sunny" />
 				</div>
 			</div>
-			<span ref={timeRef} className="font-mono text-xs text-white/80 tabular-nums" />
+			<span ref={totalRef} className="font-mono text-xs text-white/80 tabular-nums" />
 		</div>
 	);
 }

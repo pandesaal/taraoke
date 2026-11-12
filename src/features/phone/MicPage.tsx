@@ -63,7 +63,7 @@ export function MicPage() {
 				</div>
 			)}
 
-			<div className="sticky bottom-0 flex flex-col gap-3 bg-ink-900/95 px-4 pt-3 pb-4 backdrop-blur">
+			<div className="sticky bottom-0 flex flex-col gap-3 bg-ink-900/95 px-4 pt-3 pb-9 backdrop-blur">
 				{micProblem && (
 					<p className="flex items-center gap-2 text-sm text-pink">
 						<TriangleAlert size={16} className="shrink-0" />

@@ -23,6 +23,7 @@ import { JoinQr } from "../lobby/JoinQr";
 import { PlayerIcon } from "../lobby/ui";
 import { useLobby, useSingerUpdates } from "../lobby/useLobby";
 import { joinUrl } from "../../lib/device";
+import { onHostCommand } from "./hostCommands";
 
 // See KaraokeStage for what these do; the host keeps media in sync the same way.
 const VIDEO_IN_SYNC_MS = 40;
@@ -86,7 +87,9 @@ export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement>
 			) : (
 				<div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
 					{error ? (
-						<p className="text-pink">Couldn't load "{item.title}": {error}</p>
+						<p className="text-pink">
+							Couldn't load "{item.title}": {error}
+						</p>
 					) : (
 						<>
 							<Loader2 size={36} className="animate-spin text-orange" />
@@ -104,8 +107,10 @@ function IdleStage({ room }: { room: RoomState }) {
 	return (
 		<div className="flex h-full flex-col items-center justify-center gap-6 p-6 text-center">
 			<div>
-				<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">{room.name}</p>
-				<h2 className="mt-2 text-4xl md:text-5xl">Scan to join the party</h2>
+				<h2 className="mt-2 text-4xl md:text-5xl">{room.name}</h2>
+				<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">
+					Scan to join the party
+				</p>
 			</div>
 			<JoinQr url={joinUrl(room.pin)} pin={room.pin} size={220} />
 			<p className="text-white/60">Add songs from your phone or from Discover to start singing.</p>
@@ -134,7 +139,14 @@ function SongStage({ item, song, room }: SongStageProps) {
 
 	const lines = useLyrics(song.lrc, song.notes);
 	// Its functions are stable; the object around them isn't, so it's never a dependency.
-	const { getTimeMs, playing, sync, play: playClock, pause: pauseClock, reset: resetClock } = useSongClock();
+	const {
+		getTimeMs,
+		playing,
+		sync,
+		play: playClock,
+		pause: pauseClock,
+		reset: resetClock,
+	} = useSongClock();
 	const notes = useMemo(() => notesForLyrics(song.notes ?? [], lines), [song.notes, lines]);
 	const leadInMs = useMemo(() => {
 		const first = lines.find(isSung);
@@ -145,7 +157,11 @@ function SongStage({ item, song, room }: SongStageProps) {
 	const trail = useMemo(() => createPitchTrail(), []);
 
 	const endMs = useCallback(() => {
-		const media = song.bgmSrc ? bgmRef.current : song.videoSrc && !song.videoLoops ? videoRef.current : null;
+		const media = song.bgmSrc
+			? bgmRef.current
+			: song.videoSrc && !song.videoLoops
+				? videoRef.current
+				: null;
 		if (media) return Number.isFinite(media.duration) ? media.duration * 1000 : Infinity;
 		const lastLyric = lines[lines.length - 1]?.time ?? 0;
 		const lastNote = notes[notes.length - 1]?.endMs ?? 0;
@@ -187,14 +203,17 @@ function SongStage({ item, song, room }: SongStageProps) {
 		);
 		const check = () => {
 			const ready = media.every(
-				(element) => element.error !== null || element.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA,
+				(element) =>
+					element.error !== null || element.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA,
 			);
 			if (ready) setStatus((current) => (current === "loading" ? "ready" : current));
 		};
-		for (const element of media) for (const event of ["canplaythrough", "error"]) element.addEventListener(event, check);
+		for (const element of media)
+			for (const event of ["canplaythrough", "error"]) element.addEventListener(event, check);
 		check();
 		return () => {
-			for (const element of media) for (const event of ["canplaythrough", "error"]) element.removeEventListener(event, check);
+			for (const element of media)
+				for (const event of ["canplaythrough", "error"]) element.removeEventListener(event, check);
 		};
 	}, [song.bgmSrc, song.videoSrc, song.videoLoops]);
 
@@ -274,8 +293,10 @@ function SongStage({ item, song, room }: SongStageProps) {
 			else if (command === "play" && status === "paused") play();
 		};
 		socket.on("playback:command", onCommand);
+		const offLocal = onHostCommand(onCommand);
 		return () => {
 			socket.off("playback:command", onCommand);
+			offLocal();
 		};
 	}, [socket, status, start, pause, play]);
 
@@ -314,7 +335,10 @@ function SongStage({ item, song, room }: SongStageProps) {
 		(update: SingerUpdate) => {
 			if (update.queueItemId !== item.id) return;
 			live.current.set(update.playerId, { ...update, receivedAt: performance.now() });
-			scorer.addFrame({ timeMs: update.timeMs, frequency: update.midi === null ? null : midiToFrequency(update.midi) });
+			scorer.addFrame({
+				timeMs: update.timeMs,
+				frequency: update.midi === null ? null : midiToFrequency(update.midi),
+			});
 		},
 		[item.id, scorer],
 	);
@@ -323,7 +347,9 @@ function SongStage({ item, song, room }: SongStageProps) {
 		const timer = window.setInterval(() => {
 			const now = performance.now();
 			setLiveSingers(
-				[...live.current.values()].filter((s) => (s.micOn || s.sang) && now - s.receivedAt < SINGER_STALE_MS),
+				[...live.current.values()].filter(
+					(s) => (s.micOn || s.sang) && now - s.receivedAt < SINGER_STALE_MS,
+				),
 			);
 		}, SCOREBOARD_REFRESH_MS);
 		return () => window.clearInterval(timer);
@@ -342,7 +368,8 @@ function SongStage({ item, song, room }: SongStageProps) {
 			if (bgm && timeMs >= 0) {
 				if (bgm.paused && !bgm.ended) void bgm.play().catch(() => {});
 				const musicMs = bgm.currentTime * 1000;
-				const advancing = !bgm.paused && !bgm.seeking && bgm.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
+				const advancing =
+					!bgm.paused && !bgm.seeking && bgm.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
 				if (!advancing || Math.abs(musicMs - timeMs) > CLOCK_SYNC_MS) {
 					sync(musicMs);
 					timeMs = musicMs;
@@ -431,17 +458,20 @@ function SongStage({ item, song, room }: SongStageProps) {
 						<p
 							key={countdown}
 							aria-live="assertive"
-							className="animate-pop-in font-display text-7xl leading-none text-brand [filter:drop-shadow(0_2px_8px_rgb(0_0_0/0.8))] md:text-9xl">
+							className="animate-pop-in font-display text-7xl leading-none text-brand filter-[drop-shadow(0_2px_8px_rgb(0_0_0/0.8))] md:text-9xl">
 							{countdown}
 						</p>
 					)}
-					<LyricsDisplay lines={lines} currentLine={currentLine} currentRef={lyricRef} showNext={showNextLine} />
+					<LyricsDisplay
+						lines={lines}
+						currentLine={currentLine}
+						currentRef={lyricRef}
+						showNext={showNextLine}
+					/>
 				</div>
 			)}
 
-			{started && status !== "finished" && (
-				<LiveScores room={room} singers={liveSingers} />
-			)}
+			{started && status !== "finished" && <LiveScores room={room} singers={liveSingers} />}
 
 			{buffering && (
 				<div className="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink/80 px-4 py-2 text-sm text-white/80 backdrop-blur">
@@ -472,7 +502,9 @@ function SongStage({ item, song, room }: SongStageProps) {
 			{(status === "loading" || status === "ready") && (
 				<div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-ink/85 p-6 text-center backdrop-blur-sm">
 					<div>
-						<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">Up next</p>
+						<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">
+							Up next
+						</p>
 						<h2 className="mt-2 text-5xl md:text-6xl">{song.title}</h2>
 						<p className="mt-2 text-xl text-white/60">{song.artist}</p>
 					</div>
@@ -481,15 +513,26 @@ function SongStage({ item, song, room }: SongStageProps) {
 						onClick={start}
 						disabled={status !== "ready"}
 						className={`${primaryButton} px-10 py-3.5 text-xl disabled:cursor-wait`}>
-						{status === "ready" ? <Play size={22} fill="currentColor" /> : <Loader2 size={22} className="animate-spin" />}
-						{status === "ready" ? `Start singing (${Math.max(0, autoStartIn)})` : "Loading the song…"}
+						{status === "ready" ? (
+							<Play size={22} fill="currentColor" />
+						) : (
+							<Loader2 size={22} className="animate-spin" />
+						)}
+						{status === "ready"
+							? `Start singing (${Math.max(0, autoStartIn)})`
+							: "Loading the song…"}
 					</button>
 					<p className="text-white/50">Turn your Pocket Mic on to sing along.</p>
 				</div>
 			)}
 
 			{status === "finished" && (
-				<SongResults room={room} item={item} singers={liveSingers} onNext={() => socket.emit("queue:skip")} />
+				<SongResults
+					room={room}
+					item={item}
+					singers={liveSingers}
+					onNext={() => socket.emit("queue:skip")}
+				/>
 			)}
 		</>
 	);
@@ -526,7 +569,9 @@ function LiveScores({ room, singers }: { room: RoomState; singers: LiveSinger[] 
 					return (
 						<li key={s.playerId} className="flex items-center gap-2">
 							<PlayerIcon player={who} size={22} />
-							<span className={`flex-1 truncate ${s.micOn ? "" : "text-white/40"}`}>{who.name}</span>
+							<span className={`flex-1 truncate ${s.micOn ? "" : "text-white/40"}`}>
+								{who.name}
+							</span>
 							<span className="font-mono tabular-nums">{s.score}</span>
 						</li>
 					);
@@ -550,7 +595,9 @@ function SongResults({
 }) {
 	// Final scores as phones submit them; live scores until they do.
 	const final = room.results.find((r) => r.queueItemId === item.id)?.scores ?? [];
-	const scores = new Map(singers.map((s) => [s.playerId, { playerId: s.playerId, score: s.score, sang: s.sang }]));
+	const scores = new Map(
+		singers.map((s) => [s.playerId, { playerId: s.playerId, score: s.score, sang: s.sang }]),
+	);
 	for (const s of final) scores.set(s.playerId, s);
 	const all = [...scores.values()].filter((s) => s.sang);
 	const player = (id: string) => room.players.find((p) => p.id === id);
@@ -564,7 +611,9 @@ function SongResults({
 				</div>
 				<div className="flex flex-col gap-4 px-8 py-8">
 					{all.length === 0 ? (
-						<p className="text-xl text-white/70">Nobody sang this one. Turn a Pocket Mic on next time!</p>
+						<p className="text-xl text-white/70">
+							Nobody sang this one. Turn a Pocket Mic on next time!
+						</p>
 					) : room.versus ? (
 						<ol className="flex flex-col gap-3">
 							{[...all]
@@ -577,7 +626,9 @@ function SongResults({
 											{who && <PlayerIcon player={who} size={36} />}
 											<span className="flex-1 truncate">{who?.name ?? "Someone"}</span>
 											{rank === 0 && <Crown size={22} className="text-sunny" />}
-											<span className="font-display text-3xl text-brand tabular-nums">{s.score}</span>
+											<span className="font-display text-3xl text-brand tabular-nums">
+												{s.score}
+											</span>
 										</li>
 									);
 								})}
@@ -585,7 +636,9 @@ function SongResults({
 					) : (
 						<div className="text-center">
 							<p className="text-lg text-white/70">Team score</p>
-							<p className="font-display text-8xl leading-none text-brand tabular-nums">{teamScore(all)}</p>
+							<p className="font-display text-8xl leading-none text-brand tabular-nums">
+								{teamScore(all)}
+							</p>
 							<div className="mt-4 flex justify-center gap-2">
 								{all.map((s) => {
 									const who = player(s.playerId);
@@ -596,7 +649,9 @@ function SongResults({
 					)}
 					<div className="flex flex-wrap items-center justify-between gap-3">
 						<p className="text-sm text-white/50">
-							{room.queue[0] ? `Up next: ${room.queue[0].title}` : "Add more songs to keep the party going."}
+							{room.queue[0]
+								? `Up next: ${room.queue[0].title}`
+								: "Add more songs to keep the party going."}
 						</p>
 						<button type="button" onClick={onNext} className={primaryButton}>
 							{room.queue[0] ? "Next song" : "Done"}
