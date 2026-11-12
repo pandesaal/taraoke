@@ -14,6 +14,12 @@ const PORT = Number(process.env.PORT ?? 3001);
 
 const app = express();
 app.use(cors());
+// The web app may live on another address (VITE_SERVER_URL) and is cross-origin
+// isolated, which blocks other sites' images, video and audio unless they opt in.
+app.use((_req, res, next) => {
+	res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+	next();
+});
 app.get("/health", (_req, res) => {
 	res.json({ ok: true });
 });
