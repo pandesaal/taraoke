@@ -1,0 +1,10 @@
+# Installed fresh inside the image (macOS native modules won't run on Linux).
+node_modules
+dist
+# Secrets come from the host's environment variables, not the image.
+.env
+.git
+.claude
+docs
+.DS_Store
+*.log
