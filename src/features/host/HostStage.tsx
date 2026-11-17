@@ -3,7 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from "rea
 import { Camera, Crown, Loader2, Play, SkipForward, Volume2 } from "lucide-react";
 import { useCamera } from "../highlights/camera";
 import { CameraPreview } from "../highlights/CameraPreview";
-import { useClips } from "../highlights/clipStore";
+import { uploadClip, usePartyClips } from "../highlights/highlightsApi";
+import { HighlightReel } from "../highlights/HighlightReel";
+import type { HighlightClip } from "../../../shared/highlights";
+import { trackUpload, usePendingUploads } from "../highlights/uploads";
 import { presetMoments } from "../highlights/moments";
 import { useMomentRecorder } from "../highlights/useMomentRecorder";
 import { keyShift, type PlaybackStatus, type QueueItem, type RoomState, type SingerUpdate } from "../../../shared/events";
@@ -51,6 +54,8 @@ const HEARTBEAT_MS = 2000;
 const AUTO_START_S = 15;
 // The results stay up this long before the next song comes on.
 const RESULTS_MS = 12_000;
+// After the reel's last clip, before the next song.
+const AFTER_REEL_MS = 3000;
 // The scoreboard redraws this often, rather than on every singer update.
 const SCOREBOARD_REFRESH_MS = 250;
 // Singers who haven't sent an update for this long have dropped off the live scoreboard.
@@ -155,7 +160,7 @@ interface SongStageProps {
 }
 
 function SongStage({ item, song, room, camera }: SongStageProps) {
-	const { socket } = useLobby();
+	const { socket, session } = useLobby();
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const bgmRef = useRef<HTMLAudioElement>(null);
 	const lyricRef = useRef<HTMLParagraphElement>(null);
@@ -412,12 +417,6 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		return () => window.clearInterval(timer);
 	}, [status, report]);
 
-	// After the results, the next song comes up.
-	useEffect(() => {
-		if (status !== "finished") return;
-		const timer = window.setTimeout(() => socket.emit("queue:skip"), RESULTS_MS);
-		return () => window.clearTimeout(timer);
-	}, [status, socket]);
 
 	// Singers with their mic on (or who sang), as of the last scoreboard refresh.
 	const [liveSingers, setLiveSingers] = useState<LiveSinger[]>([]);
@@ -557,14 +556,37 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	}, [socket, seekTo]);
 
 	const started = status === "playing" || status === "paused" || status === "finished";
+	// Clips go straight to the server; this screen never keeps them.
+	const saveClip = useCallback(
+		(clip: { startMs: number; endMs: number; kind: "preset" | "hype"; attempt: number }, video: Blob) => {
+			if (session) void trackUpload(item.id, uploadClip(session, { queueItemId: item.id, songTitle: item.title, ...clip }, video));
+		},
+		[session, item.id, item.title],
+	);
+	// This try's clips, for the reel on the results.
+	const attemptNow = room.playback?.attempt ?? 0;
+	const partyClips = usePartyClips();
+	const songClips = useMemo(
+		() => partyClips.filter((c) => c.queueItemId === item.id && c.attempt === attemptNow),
+		[partyClips, item.id, attemptNow],
+	);
+	const uploading = usePendingUploads(item.id);
+	const [reelDone, setReelDone] = useState(false);
+	const hasReel = songClips.length > 0 || uploading > 0;
+
+	// After the results (and the reel, if there is one), the next song comes up.
+	useEffect(() => {
+		if (status !== "finished" || (hasReel && !reelDone)) return;
+		const timer = window.setTimeout(() => socket.emit("queue:skip"), hasReel ? AFTER_REEL_MS : RESULTS_MS);
+		return () => window.clearTimeout(timer);
+	}, [status, socket, hasReel, reelDone]);
 	const { countdown: photoCountdown, recording: recordingClip } = useMomentRecorder({
 		stream: camera,
 		moments,
 		getTimeMs,
 		playing: status === "playing",
-		queueItemId: item.id,
-		songTitle: item.title,
 		attempt: room.playback?.attempt ?? 0,
+		onClip: saveClip,
 	});
 
 	return (
@@ -706,6 +728,9 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 					room={room}
 					item={item}
 					singers={liveSingers}
+					clips={songClips}
+					uploading={uploading}
+					onReelDone={() => setReelDone(true)}
 					onNext={() => socket.emit("queue:skip")}
 				/>
 			)}
@@ -752,15 +777,21 @@ function SongResults({
 	room,
 	item,
 	singers,
+	clips,
+	uploading,
+	onReelDone,
 	onNext,
 }: {
 	room: RoomState;
 	item: QueueItem;
 	singers: LiveSinger[];
+	clips: HighlightClip[];
+	/** Clips still on their way to the server. */
+	uploading: number;
+	onReelDone: () => void;
 	/** Skips the rest of the results and brings up the next song. */
 	onNext: () => void;
 }) {
-	const clips = useClips().filter((c) => c.queueItemId === item.id).length;
 	// Final scores as phones submit them; live scores until they do.
 	const final = room.results.find((r) => r.queueItemId === item.id)?.scores ?? [];
 	const scores = new Map(
@@ -835,9 +866,10 @@ function SongResults({
 							</div>
 						</div>
 					)}
-					{clips > 0 && (
+					{clips.length > 0 && <HighlightReel clips={clips} onFinished={onReelDone} className="max-h-[40vh]" />}
+					{uploading > 0 && (
 						<p className="flex items-center gap-2 text-white/80">
-							<Camera size={18} className="text-sunny" /> {clips} {clips === 1 ? "highlight" : "highlights"} captured
+							<Camera size={18} className="text-sunny" /> Saving {uploading} {uploading === 1 ? "highlight" : "highlights"}…
 						</p>
 					)}
 					<div className="flex flex-wrap items-center justify-between gap-3">

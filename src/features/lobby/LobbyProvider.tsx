@@ -124,8 +124,8 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 	const me = room?.players.find((p) => p.id === session?.playerId) ?? null;
 
 	const value = useMemo<Lobby>(
-		() => ({ status, room, me, closedReason, closedSummary, socket, createRoom, joinRoom, leave }),
-		[status, room, me, closedReason, closedSummary, createRoom, joinRoom, leave],
+		() => ({ status, room, me, session, closedReason, closedSummary, socket, createRoom, joinRoom, leave }),
+		[status, room, me, session, closedReason, closedSummary, createRoom, joinRoom, leave],
 	);
 
 	return <LobbyContext.Provider value={value}>{children}</LobbyContext.Provider>;

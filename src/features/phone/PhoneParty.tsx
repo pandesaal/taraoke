@@ -1,10 +1,10 @@
 // A Pocket Mic during a party: Discover, Mic (center) and Queue tabs.
 import { useState } from "react";
 import { Link, Navigate, NavLink, Outlet } from "react-router";
-import { ListMusic, Mic, MicOff, Search, Share, SlidersVertical, WifiOff } from "lucide-react";
+import { Camera, ListMusic, Mic, MicOff, Search, Share, SlidersVertical, WifiOff } from "lucide-react";
 import logo from "../../assets/logo.png";
 import { Splash } from "../../components/Splash";
-import { primaryButton } from "../../components/styles";
+import { primaryButton, secondaryButton } from "../../components/styles";
 import { joinUrl } from "../../lib/device";
 import { JoinQr } from "../lobby/JoinQr";
 import { ConfirmModal, Modal } from "../lobby/ui";
@@ -159,7 +159,12 @@ export function PhoneQueue() {
 	return (
 		<main className="flex min-h-full flex-col gap-6 pb-6">
 			{room.current ? <NowSinging room={room} /> : <p className="px-4 pt-6 text-white/60">Nothing is playing yet.</p>}
-			<div className="px-4">
+			<div className="flex flex-col gap-4 px-4">
+				{room.clipCount > 0 && (
+					<Link to="../highlights" relative="path" className={`${secondaryButton} self-start`}>
+						<Camera size={16} /> Watch highlights ({room.clipCount})
+					</Link>
+				)}
 				<UpNext room={room} />
 			</div>
 			<div className="px-4">

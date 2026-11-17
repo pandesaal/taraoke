@@ -120,6 +120,8 @@ export interface RoomState {
 	online: boolean;
 	/** The host's camera records highlights (choruses, with a 3-2-1 first). */
 	highlights: boolean;
+	/** Highlight clips uploaded so far; goes up with each one, so screens know to fetch. */
+	clipCount: number;
 	/** Finished songs, most recent last. */
 	results: SongResult[];
 }

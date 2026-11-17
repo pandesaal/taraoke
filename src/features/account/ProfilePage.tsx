@@ -9,6 +9,9 @@ import { Toggle } from "../lobby/ui";
 import { Avatar } from "./Avatar";
 import { SongRow } from "./SongRow";
 import { getFriends } from "../friends/friendsApi";
+import type { HighlightClip } from "../../../shared/highlights";
+import { myClips } from "../highlights/highlightsApi";
+import { HighlightReel } from "../highlights/HighlightReel";
 import { useAccount } from "./useAccount";
 import { SERVER_URL } from "../../lib/serverUrl";
 
@@ -20,6 +23,7 @@ export function ProfilePage() {
 	const [songs, setSongs] = useState<StoredSong[]>([]);
 	const [activity, setActivity] = useState<HistoryEntry[] | null>(null);
 	const [friends, setFriends] = useState<number | null>(null);
+	const [clips, setClips] = useState<HighlightClip[]>([]);
 	const accountId = account?.id;
 
 	useEffect(() => {
@@ -31,6 +35,7 @@ export function ProfilePage() {
 			.then((r) => r.json())
 			.then((body) => setActivity(body.activity ?? []), () => setActivity([]));
 		getFriends().then((list) => setFriends(list.friends.length), () => {});
+		myClips().then(setClips, () => {});
 	}, [accountId]);
 
 	if (account === undefined) return <Loader2 size={28} className="mx-auto mt-16 animate-spin text-white/50" />;
@@ -136,6 +141,17 @@ export function ProfilePage() {
 					</div>
 				</section>
 			</div>
+
+			<section className="flex flex-col gap-2">
+				<h2 className="font-sans text-base font-semibold">Highlights</h2>
+				{clips.length === 0 ? (
+					<p className="rounded-2xl bg-ink-700 p-5 text-white/50">
+						Highlights from parties you're signed in to show up here.
+					</p>
+				) : (
+					<HighlightReel clips={clips} autoPlay={false} className="max-w-3xl" />
+				)}
+			</section>
 		</main>
 	);
 }

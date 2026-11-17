@@ -156,7 +156,7 @@ function fail(res: Response, err: unknown) {
 }
 
 /** Parses a "bytes=start-end" Range header against a file's length. */
-function parseRange(header: string, length: number) {
+export function parseRange(header: string, length: number) {
 	const match = /^bytes=(\d*)-(\d*)$/.exec(header);
 	if (!match || (!match[1] && !match[2])) return null;
 	let start: number;

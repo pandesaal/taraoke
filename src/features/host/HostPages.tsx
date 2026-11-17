@@ -1,7 +1,8 @@
 // The Host Display's pages over the stage: Discover, Queue and Party Settings.
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Trash2, UserPlus } from "lucide-react";
+import { Camera, Trash2, UserPlus } from "lucide-react";
+import { Link } from "react-router";
 import { secondaryButton } from "../../components/styles";
 import { InviteFriendsModal } from "../social/InviteFriendsModal";
 import { joinUrl } from "../../lib/device";
@@ -30,6 +31,11 @@ export function HostQueue() {
 	return (
 		<main className={`${page} max-w-3xl`}>
 			<NowSinging room={room} />
+			{room.clipCount > 0 && (
+				<Link to="../highlights" relative="path" className={`${secondaryButton} self-start`}>
+					<Camera size={16} /> Watch highlights ({room.clipCount})
+				</Link>
+			)}
 			<UpNext room={room} />
 			<PartyStandings room={room} />
 		</main>

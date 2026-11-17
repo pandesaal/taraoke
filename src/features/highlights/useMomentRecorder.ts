@@ -1,6 +1,5 @@
 // On the host: counts down to each moment and records it from the camera.
 import { useEffect, useRef, useState } from "react";
-import { addClip, clearClips } from "./clipStore";
 import { startRecording, type Recording } from "./camera";
 import { COUNTDOWN_MS, type Moment } from "./moments";
 
@@ -13,22 +12,25 @@ export function useMomentRecorder({
 	moments,
 	getTimeMs,
 	playing,
-	queueItemId,
-	songTitle,
 	attempt,
+	onClip,
 }: {
 	stream: MediaStream | null;
 	moments: Moment[];
 	getTimeMs: () => number;
 	playing: boolean;
-	queueItemId: string;
-	songTitle: string;
 	/** A restart records the song's moments again. */
 	attempt: number;
+	/** A finished clip, with the song time it covers. */
+	onClip: (clip: { startMs: number; endMs: number; kind: Moment["kind"]; attempt: number }, video: Blob) => void;
 }) {
 	const [countdown, setCountdown] = useState<number | null>(null);
 	const [recording, setRecording] = useState(false);
-	const active = useRef<{ moment: Moment; recording: Recording; startedAt: number } | null>(null);
+	const active = useRef<{ moment: Moment; recording: Recording; startedAt: number; attempt: number } | null>(null);
+	const attemptRef = useRef(attempt);
+	useEffect(() => {
+		attemptRef.current = attempt;
+	}, [attempt]);
 	const done = useRef(new Set<Moment>());
 
 	// Saves (or drops, if too short) whatever is being recorded.
@@ -41,15 +43,14 @@ export function useMomentRecorder({
 			setRecording(false);
 			const blob = await current.recording.stop();
 			if (endMs - current.startedAt < MIN_KEPT_MS) return;
-			addClip({ id: crypto.randomUUID(), queueItemId, songTitle, startMs: current.startedAt, endMs, kind: current.moment.kind, blob });
+			onClip({ startMs: current.startedAt, endMs, kind: current.moment.kind, attempt: current.attempt }, blob);
 		};
-	}, [queueItemId, songTitle]);
+	}, [onClip]);
 
-	// A new attempt starts over: earlier clips of this song go, and every moment records again.
+	// A new attempt records every moment again.
 	useEffect(() => {
 		done.current = new Set();
-		if (attempt > 1) clearClips(queueItemId);
-	}, [attempt, queueItemId]);
+	}, [attempt]);
 
 	useEffect(() => {
 		if (!stream) return;
@@ -71,7 +72,7 @@ export function useMomentRecorder({
 				const now = moments.find((m) => !done.current.has(m) && timeMs >= m.startMs && timeMs < m.endMs - MIN_KEPT_MS);
 				if (now) {
 					done.current.add(now);
-					active.current = { moment: now, recording: startRecording(stream), startedAt: timeMs };
+					active.current = { moment: now, recording: startRecording(stream), startedAt: timeMs, attempt: attemptRef.current };
 					setRecording(true);
 				}
 			}

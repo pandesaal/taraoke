@@ -67,6 +67,8 @@ export function toAccount(user: UserDoc): Account {
 // --- Sessions ---
 
 const sign = (payload: string) => createHmac("sha256", SECRET).update(payload).digest("base64url");
+/** Signs links that need no cookie or session, like highlight videos. */
+export const signValue = sign;
 
 /** The signed-in user's id, from a request's Cookie header (also used for socket connections). */
 export function sessionUserId(cookieHeader: string | undefined): string | null {

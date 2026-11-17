@@ -132,6 +132,25 @@ export function partyInfo(pin: string) {
 	return room ? { name: room.state.name, hostAccountId: hostOf(room)?.account?.id ?? null } : null;
 }
 
+/** Who a party session belongs to, while it's still valid. */
+export function sessionParty(session: Partial<Session> | null) {
+	const room = rooms.get(String(session?.pin ?? ""));
+	const player = room?.state.players.find((p) => p.id === session?.playerId);
+	if (!room || !player || room.tokens.get(player.id) !== session?.token) return null;
+	return {
+		pin: room.state.pin,
+		name: room.state.name,
+		role: player.role,
+		accountIds: room.state.players.flatMap((p) => (p.account ? [p.account.id] : [])),
+	};
+}
+
+let clipAdded: (pin: string) => void = () => {};
+/** A highlight was uploaded: everyone in the party fetches the list again. */
+export function announceClip(pin: string) {
+	clipAdded(pin);
+}
+
 let linkAccount: ((session: Session, account: Account) => boolean) | null = null;
 
 /**
@@ -144,6 +163,13 @@ export function linkPlayerToAccount(session: Session, account: Account) {
 
 export function attachLobby(io: LobbyServer) {
 	const broadcast = (room: Room) => io.to(room.state.pin).emit("room:state", room.state);
+
+	clipAdded = (pin) => {
+		const room = rooms.get(pin);
+		if (!room) return;
+		room.state.clipCount += 1;
+		broadcast(room);
+	};
 
 	linkAccount = (session, account) => {
 		const room = rooms.get(String(session.pin));
@@ -265,6 +291,7 @@ export function attachLobby(io: LobbyServer) {
 					guestLimit: FREE_GUESTS,
 					online: options?.online === true,
 					highlights: false,
+					clipCount: 0,
 					results: [],
 				},
 				tokens: new Map(),
