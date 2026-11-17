@@ -12,7 +12,10 @@ import {
 	type RoomState,
 	type ServerToClientEvents,
 	type Session,
+	type SongResult,
 } from "../shared/events.ts";
+import type { Account } from "../shared/accounts.ts";
+import { recordScore } from "./history.ts";
 import { partySummary } from "../shared/standings.ts";
 
 type LobbyServer = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -83,8 +86,43 @@ function shuffled<T>(items: T[]): T[] {
 	return copy;
 }
 
+function saveScore(room: Room, userId: string, result: SongResult, playerId: string) {
+	const score = result.scores.find((s) => s.playerId === playerId);
+	if (!score?.sang) return;
+	recordScore(userId, {
+		queueItemId: result.queueItemId,
+		songId: result.songId,
+		title: result.title,
+		artist: result.artist,
+		score: score.score,
+		party: room.state.name,
+	});
+}
+
+let linkAccount: ((session: Session, account: Account) => boolean) | null = null;
+
+/**
+ * Ties a player to a signed-in account: they take its name and picture, and their scores
+ * from this party so far (and from now on) are saved to its history. False if the session is stale.
+ */
+export function linkPlayerToAccount(session: Session, account: Account) {
+	return linkAccount?.(session, account) ?? false;
+}
+
 export function attachLobby(io: LobbyServer) {
 	const broadcast = (room: Room) => io.to(room.state.pin).emit("room:state", room.state);
+
+	linkAccount = (session, account) => {
+		const room = rooms.get(String(session.pin));
+		const player = room?.state.players.find((p) => p.id === session.playerId);
+		if (!room || !player || room.tokens.get(player.id) !== session.token) return false;
+		// The host doesn't sing, so it keeps its name; its account matters for Premium.
+		if (player.role === "singer") player.name = account.displayName;
+		player.account = { id: account.id, avatar: account.avatar, avatarVersion: account.avatarVersion };
+		for (const result of room.state.results) saveScore(room, account.id, result, player.id);
+		broadcast(room);
+		return true;
+	};
 
 	const closeRoom = (room: Room, reason: string) => {
 		// Everyone gets the final standings.
@@ -372,7 +410,7 @@ export function attachLobby(io: LobbyServer) {
 			if (!room || !player || !current || result?.queueItemId !== current.id) return;
 			let songResult = room.state.results.find((r) => r.queueItemId === current.id);
 			if (!songResult) {
-				songResult = { queueItemId: current.id, songId: current.songId, title: current.title, scores: [] };
+				songResult = { queueItemId: current.id, songId: current.songId, title: current.title, artist: current.artist, scores: [] };
 				room.state.results.push(songResult);
 			}
 			songResult.scores = songResult.scores.filter((s) => s.playerId !== player!.id);
@@ -381,6 +419,7 @@ export function attachLobby(io: LobbyServer) {
 				score: Math.max(0, Math.min(100, Math.round(Number(result.score) || 0))),
 				sang: Boolean(result.sang),
 			});
+			if (player.account && result.sang) saveScore(room, player.account.id, songResult, player.id);
 			broadcast(room);
 		});
 

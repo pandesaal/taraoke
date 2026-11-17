@@ -11,6 +11,19 @@ export interface Account {
 	/** Hides this account's scores from everyone else. */
 	private: boolean;
 	premium: boolean;
+	/** Song ids. */
+	favorites: string[];
+}
+
+/** A song an account sang in a party. */
+export interface HistoryEntry {
+	songId: string;
+	title: string;
+	artist: string;
+	score: number;
+	party: string;
+	/** ISO date. */
+	at: string;
 }
 
 export const USERNAME_PATTERN = /^[a-z0-9_.]{3,20}$/;

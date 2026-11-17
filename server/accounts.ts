@@ -9,6 +9,8 @@ import {
 	USERNAME_PATTERN,
 	type Account,
 } from "../shared/accounts.ts";
+import { recentActivity } from "./history.ts";
+import { linkPlayerToAccount } from "./lobby.ts";
 
 const hash = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
 
@@ -33,6 +35,7 @@ const userSchema = new mongoose.Schema(
 		avatarType: { type: String, select: false },
 		private: { type: Boolean, default: false },
 		premium: { type: Boolean, default: false },
+		favorites: { type: [String], default: [] },
 	},
 	{ timestamps: true },
 );
@@ -48,6 +51,7 @@ function toAccount(user: UserDoc): Account {
 		avatarVersion: user.avatarVersion ?? 0,
 		private: user.private ?? false,
 		premium: user.premium ?? false,
+		favorites: user.favorites ?? [],
 	};
 }
 
@@ -169,6 +173,38 @@ accountsRouter.put("/me/avatar", express.raw({ type: AVATAR_TYPES, limit: AVATAR
 	user.avatarVersion = (user.avatarVersion ?? 0) + 1;
 	await user.save();
 	res.json({ account: toAccount(user) });
+});
+
+// Links this device's party player to the signed-in account (see linkPlayerToAccount).
+accountsRouter.post("/link", express.json(), async (req, res) => {
+	const user = await currentUser(req);
+	if (!user) return fail(res, 401, "Sign in first.");
+	const { pin, playerId, token } = req.body ?? {};
+	if (!linkPlayerToAccount({ pin: String(pin), playerId: String(playerId), token: String(token) }, toAccount(user)))
+		return fail(res, 404, "That party has ended.");
+	res.json({ account: toAccount(user) });
+});
+
+accountsRouter.put("/me/favorites/:songId", async (req: Request<{ songId: string }>, res) => {
+	const user = await currentUser(req);
+	if (!user) return fail(res, 401, "Sign in first.");
+	if (!user.favorites.includes(req.params.songId)) user.favorites.push(req.params.songId);
+	await user.save();
+	res.json({ account: toAccount(user) });
+});
+
+accountsRouter.delete("/me/favorites/:songId", async (req: Request<{ songId: string }>, res) => {
+	const user = await currentUser(req);
+	if (!user) return fail(res, 401, "Sign in first.");
+	user.favorites = user.favorites.filter((id) => id !== req.params.songId);
+	await user.save();
+	res.json({ account: toAccount(user) });
+});
+
+accountsRouter.get("/me/activity", async (req, res) => {
+	const user = await currentUser(req);
+	if (!user) return fail(res, 401, "Sign in first.");
+	res.json({ activity: await recentActivity(user.id) });
 });
 
 accountsRouter.get("/users/:id/avatar", async (req: Request<{ id: string }>, res) => {

@@ -11,6 +11,8 @@ export interface Player {
 	color: string;
 	role: Role;
 	connected: boolean;
+	/** Set once a signed-in device links its account: the player then shows the account's picture. */
+	account?: { id: string; avatar: string | null; avatarVersion: number };
 }
 
 export interface QueueItem {
@@ -59,6 +61,7 @@ export interface SongResult {
 	queueItemId: string;
 	songId: string;
 	title: string;
+	artist: string;
 	scores: SongScore[];
 }
 

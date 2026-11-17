@@ -6,6 +6,7 @@ import { saveSession, savedSession } from "../../lib/device";
 import { startClockSync } from "../../lib/serverClock";
 import { socket } from "../../lib/socket";
 import { JoinError, LobbyContext, type Lobby, type LobbyStatus } from "./useLobby";
+import { accountRequest, useAccount } from "../account/useAccount";
 
 function request(send: (ack: (result: JoinResult) => void) => void) {
 	return new Promise<JoinResult>((resolve) => {
@@ -106,6 +107,18 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 		setStatus("none");
 		socket.disconnect();
 	}, [room, session, remember]);
+
+	// A signed-in device's player takes its account's name and picture, and its scores are saved.
+	const { account } = useAccount();
+	const linked = account && session && `${account.id}:${account.displayName}:${account.avatar}:${account.avatarVersion}`;
+	useEffect(() => {
+		if (!linked || !session || status !== "connected") return;
+		accountRequest("/link", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(session),
+		}).catch(() => {});
+	}, [linked, session, status]);
 
 	const me = room?.players.find((p) => p.id === session?.playerId) ?? null;
 

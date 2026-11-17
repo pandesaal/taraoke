@@ -1,8 +1,9 @@
 // The Pocket Mic's main tab: mic switch, score, and the optional second screen.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Eye, EyeOff, Film, Loader2, Pause, Play, SkipForward, TriangleAlert } from "lucide-react";
-import { primaryButton } from "../../components/styles";
+import { Eye, EyeOff, Film, Loader2, Pause, Play, Save, SkipForward, TriangleAlert } from "lucide-react";
+import { primaryButton, secondaryButton } from "../../components/styles";
+import { useAccount } from "../account/useAccount";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
 import { setLyricProgress } from "../lyrics/lyricWipe";
 import { findCurrentLine } from "../lyrics/useLyrics";
@@ -125,6 +126,7 @@ export function MicPage() {
 /** After a song: your score from it, and a way to move the party on. */
 function SongFinished() {
 	const { room, me, socket } = useLobby();
+	const { account } = useAccount();
 	if (!room?.current) return null;
 	const result = room.results.find((r) => r.queueItemId === room.current?.id);
 	const mine = result?.scores.find((s) => s.playerId === me?.id);
@@ -148,6 +150,11 @@ function SongFinished() {
 				</p>
 			) : (
 				<p className="text-white/60">You sat this one out. Check the big screen for the results!</p>
+			)}
+			{account === null && mine?.sang && (
+				<Link to="/party/account" state={{ back: "/party" }} className={`${secondaryButton} text-sm`}>
+					<Save size={16} /> Save my scores
+				</Link>
 			)}
 			<button type="button" onClick={() => socket.emit("queue:skip")} className={primaryButton}>
 				{next ? "Next song" : "Done"}

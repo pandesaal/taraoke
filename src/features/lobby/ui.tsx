@@ -3,9 +3,12 @@ import { useEffect, type ReactNode } from "react";
 import { Crown, X } from "lucide-react";
 import type { Player } from "../../../shared/events";
 import { panel, primaryButton, secondaryButton } from "../../components/styles";
+import { Avatar } from "../account/Avatar";
 
-/** A player's initial in their colour. Shown on the TV when it's their turn to sing. */
-export function PlayerIcon({ player, size = 32 }: { player: Pick<Player, "name" | "color">; size?: number }) {
+/** A player's initial in their colour, or their account's picture. */
+export function PlayerIcon({ player, size = 32 }: { player: Pick<Player, "name" | "color" | "account">; size?: number }) {
+	if (player.account?.avatar)
+		return <Avatar account={{ ...player.account, displayName: player.name }} size={size} />;
 	return (
 		<span
 			aria-hidden

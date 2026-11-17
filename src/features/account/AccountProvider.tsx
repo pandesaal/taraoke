@@ -32,9 +32,17 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 		setAccount(await accountRequest("/me/avatar", { method: "PUT", headers: { "Content-Type": image.type }, body: image }));
 	}, []);
 
+	const toggleFavorite = useCallback(
+		async (songId: string) => {
+			const method = account?.favorites.includes(songId) ? "DELETE" : "PUT";
+			setAccount(await accountRequest(`/me/favorites/${encodeURIComponent(songId)}`, { method }));
+		},
+		[account],
+	);
+
 	const value = useMemo<AccountState>(
-		() => ({ account, signUp, signIn, signOut, update, uploadAvatar }),
-		[account, signUp, signIn, signOut, update, uploadAvatar],
+		() => ({ account, signUp, signIn, signOut, update, uploadAvatar, toggleFavorite }),
+		[account, signUp, signIn, signOut, update, uploadAvatar, toggleFavorite],
 	);
 	return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

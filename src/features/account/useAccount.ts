@@ -11,6 +11,7 @@ export interface AccountState {
 	signOut(): Promise<void>;
 	update(changes: { displayName?: string; private?: boolean; avatar?: string | null }): Promise<void>;
 	uploadAvatar(image: Blob): Promise<void>;
+	toggleFavorite(songId: string): Promise<void>;
 }
 
 export const AccountContext = createContext<AccountState | null>(null);

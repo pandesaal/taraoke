@@ -10,6 +10,7 @@ import { saveName, savedName } from "../../lib/device";
 import { PIN_LENGTH, PinInput } from "./PinInput";
 import { PremiumPopup } from "./ui";
 import { JoinError, useLobby } from "./useLobby";
+import { useAccount } from "../account/useAccount";
 
 const field =
 	"w-full rounded-full bg-ink-600 px-5 py-3 text-lg text-white outline-none placeholder:text-white/40 focus:ring-2 focus:ring-magenta";
@@ -19,7 +20,10 @@ export function JoinPage() {
 	const navigate = useNavigate();
 	const { status, me, room, joinRoom, leave, closedReason } = useLobby();
 	const [pin, setPin] = useState(params.pin ?? "");
-	const [name, setName] = useState(savedName);
+	// Until typed in: the signed-in account's name, else the name used last time.
+	const { account } = useAccount();
+	const [typed, setName] = useState<string | null>(null);
+	const name = typed ?? (account?.displayName || savedName());
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [full, setFull] = useState(false);

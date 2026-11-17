@@ -5,6 +5,7 @@ import { SongCover } from "../../components/SongCover";
 import { textField } from "../../components/styles";
 import { listSongs, type StoredSong } from "../../songs/library";
 import { useQueue } from "./useQueue";
+import { FavoriteButton } from "../account/FavoriteButton";
 
 // How long the tick shows after adding a song.
 const ADDED_MS = 1500;
@@ -65,6 +66,7 @@ export function SongPicker({ compact = false }: { compact?: boolean }) {
 								<p className="truncate text-lg font-medium">{song.title}</p>
 								<p className="truncate text-sm text-white/60">{song.artist || "Unknown artist"}</p>
 							</div>
+							<FavoriteButton songId={song.id} title={song.title} />
 							<button
 								type="button"
 								onClick={() => {

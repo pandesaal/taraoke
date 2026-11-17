@@ -1,6 +1,6 @@
 // Sign in, or create an account. Used under /account, /host/party/account and /party/account.
 import { useState, type FormEvent } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import { Loader2 } from "lucide-react";
 import { DISPLAY_NAME_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../../shared/accounts";
 import { panel, primaryButton, textField } from "../../components/styles";
@@ -8,6 +8,8 @@ import { useAccount } from "./useAccount";
 
 export function SignInPage() {
 	const { account, signIn, signUp } = useAccount();
+	// Where to go once signed in, e.g. back to the mic after "Save my scores".
+	const back = (useLocation().state as { back?: string } | null)?.back;
 	const [creating, setCreating] = useState(false);
 	const [username, setUsername] = useState("");
 	const [password, setPassword] = useState("");
@@ -16,7 +18,7 @@ export function SignInPage() {
 	const [busy, setBusy] = useState(false);
 
 	if (account === undefined) return <Loader2 size={28} className="mx-auto mt-16 animate-spin text-white/50" />;
-	if (account) return <Navigate to="../profile" relative="path" replace />;
+	if (account) return back ? <Navigate to={back} replace /> : <Navigate to="../profile" relative="path" replace />;
 
 	const submit = async (event: FormEvent) => {
 		event.preventDefault();
@@ -90,7 +92,9 @@ export function SignInPage() {
 				</button>
 			</p>
 			<p className="text-center text-sm text-white/50">
-				Accounts are optional: you can still join parties without one.
+				{back
+					? "Your scores from this party so far are saved too."
+					: "Accounts are optional: you can still join parties without one."}
 			</p>
 		</main>
 	);

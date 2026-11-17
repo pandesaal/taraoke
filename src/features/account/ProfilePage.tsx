@@ -1,15 +1,57 @@
 // Your profile. Used under /profile, /host/party/profile and /party/profile.
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Loader2, Pencil } from "lucide-react";
+import type { HistoryEntry } from "../../../shared/accounts";
+import { SongCover } from "../../components/SongCover";
 import { primaryButton } from "../../components/styles";
+import { listSongs, type StoredSong } from "../../songs/library";
 import { Toggle } from "../lobby/ui";
 import { Avatar } from "./Avatar";
 import { useAccount } from "./useAccount";
+import { SERVER_URL } from "../../lib/serverUrl";
 
-const box = "min-h-40 rounded-2xl bg-ink-700 p-5 text-white/50";
+const box = "min-h-40 rounded-2xl bg-ink-700 p-3";
+const empty = "p-2 text-white/50";
+
+function SongRow({
+	song,
+	hasCover,
+	index,
+	children,
+}: {
+	song: { songId: string; title: string; artist: string };
+	hasCover: boolean;
+	index: number;
+	children?: ReactNode;
+}) {
+	return (
+		<li className="flex items-center gap-3 rounded-xl p-2">
+			<SongCover songId={song.songId} hasCover={hasCover} colorIndex={index} iconSize={18} className="size-11 rounded-lg" />
+			<div className="min-w-0 flex-1">
+				<p className="truncate">{song.title}</p>
+				<p className="truncate text-sm text-white/50">{song.artist || "Unknown artist"}</p>
+			</div>
+			{children}
+		</li>
+	);
+}
 
 export function ProfilePage() {
 	const { account, signOut, update } = useAccount();
+	const [songs, setSongs] = useState<StoredSong[]>([]);
+	const [activity, setActivity] = useState<HistoryEntry[] | null>(null);
+	const accountId = account?.id;
+
+	useEffect(() => {
+		listSongs().then(setSongs, () => {});
+	}, []);
+	useEffect(() => {
+		if (!accountId) return;
+		fetch(`${SERVER_URL}/api/account/me/activity`, { credentials: "include" })
+			.then((r) => r.json())
+			.then((body) => setActivity(body.activity ?? []), () => setActivity([]));
+	}, [accountId]);
 
 	if (account === undefined) return <Loader2 size={28} className="mx-auto mt-16 animate-spin text-white/50" />;
 	if (!account)
@@ -47,7 +89,18 @@ export function ProfilePage() {
 			<div className="grid gap-6 md:grid-cols-[1fr_2fr]">
 				<section className="flex flex-col gap-2">
 					<h2 className="font-sans text-base font-semibold">Favorite songs</h2>
-					<p className={box}>No favourites yet.</p>
+					<div className={box}>
+						{account.favorites.length === 0 ? (
+							<p className={empty}>No favourites yet. Tap the heart on a song to add it.</p>
+						) : (
+							<ul>
+								{account.favorites.map((id, i) => {
+									const song = songs.find((s) => s.id === id);
+									return song && <SongRow key={id} song={{ songId: id, title: song.title, artist: song.artist }} hasCover={song.cover === "itunes"} index={i} />;
+								})}
+							</ul>
+						)}
+					</div>
 				</section>
 				<section className="flex flex-col gap-2">
 					<div className="flex items-center justify-between gap-3">
@@ -61,7 +114,30 @@ export function ProfilePage() {
 							/>
 						</label>
 					</div>
-					<p className={box}>Songs you sing in parties show up here.</p>
+					<div className={box}>
+						{activity === null ? (
+							<Loader2 size={20} className="m-2 animate-spin text-white/50" />
+						) : activity.length === 0 ? (
+							<p className={empty}>Songs you sing in parties show up here.</p>
+						) : (
+							<ul>
+								{activity.map((entry, i) => (
+									<SongRow
+										key={`${entry.songId}-${entry.at}`}
+										song={entry}
+										hasCover={songs.find((s) => s.id === entry.songId)?.cover === "itunes"}
+										index={i}>
+										<div className="text-right">
+											<p className="font-display text-2xl text-brand tabular-nums">{entry.score}</p>
+											<p className="text-xs text-white/50">
+												{entry.party} · {new Date(entry.at).toLocaleDateString()}
+											</p>
+										</div>
+									</SongRow>
+								))}
+							</ul>
+						)}
+					</div>
 				</section>
 			</div>
 		</main>

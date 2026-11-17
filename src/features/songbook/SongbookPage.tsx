@@ -8,6 +8,7 @@ import { demoSongs, isDemoSong } from "../../songs/demoSongs";
 import { deleteSong, listSongs, updateSong, type StoredSong } from "../../songs/library";
 import { KaraokeStage } from "../stage/KaraokeStage";
 import { LyricsEditor } from "./LyricsEditor";
+import { FavoriteButton } from "../account/FavoriteButton";
 import { useSongPlayer } from "./useSongPlayer";
 import { CAN_EDIT_SONGS } from "../../lib/songAdmin";
 
@@ -187,6 +188,7 @@ export function SongbookPage() {
 									{new Date(song.createdAt).toLocaleDateString()}
 								</p>
 							</div>
+							{!isDemoSong(song) && <FavoriteButton songId={song.id} title={song.title} />}
 							{CAN_EDIT_SONGS && (
 								<button
 									type="button"
