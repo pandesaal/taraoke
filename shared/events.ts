@@ -114,6 +114,10 @@ export interface SingerUpdate {
 
 export type PlaybackCommand = "play" | "pause" | "restart";
 
+/** Emoji anyone can send; they float up on the big screen. */
+export const REACTIONS = ["🔥", "👏", "😍", "😂", "🎉", "💯"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
 export interface ServerToClientEvents {
 	"room:state": (state: RoomState) => void;
 	/** The party ended, or this device was removed from it. */
@@ -123,6 +127,7 @@ export interface ServerToClientEvents {
 	/** Sent to the host only: someone asked to play, pause or restart. */
 	"playback:command": (command: PlaybackCommand) => void;
 	"singer:update": (update: SingerUpdate) => void;
+	"reaction": (reaction: { playerId: string; emoji: Reaction }) => void;
 }
 
 export interface ClientToServerEvents {
@@ -155,5 +160,7 @@ export interface ClientToServerEvents {
 	"playback:report": (playback: Playback) => void;
 
 	"singer:update": (update: Omit<SingerUpdate, "playerId">) => void;
+	/** No rate limit: spamming is part of the fun. */
+	"reaction:send": (emoji: Reaction) => void;
 	"singer:final": (result: { queueItemId: string; score: number; sang: boolean }) => void;
 }

@@ -27,6 +27,7 @@ import { partySummary, teamScore } from "../../../shared/standings";
 import { useCountUp } from "../scoring/useCountUp";
 import { Leaderboard, TeamMeter } from "../scores/Standings";
 import { useParts } from "../parts/useParts";
+import { ReactionLayer } from "../reactions/ReactionLayer";
 import { PartSinger, WhosSinging } from "../parts/WhosSinging";
 
 // See KaraokeStage for what these do; the host keeps media in sync the same way.
@@ -86,6 +87,7 @@ export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement>
 
 	return (
 		<div ref={containerRef} className="relative h-full w-full overflow-hidden bg-ink-900">
+			{room && <ReactionLayer room={room} />}
 			{!room || !item ? (
 				room && <IdleStage room={room} />
 			) : loaded?.itemId === item.id ? (

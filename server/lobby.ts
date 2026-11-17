@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import {
 	MAX_GUESTS,
+	REACTIONS,
 	type ClientToServerEvents,
 	type JoinResult,
 	type Player,
@@ -321,6 +322,11 @@ export function attachLobby(io: LobbyServer) {
 				attempt,
 			};
 			broadcast(room);
+		});
+
+		socket.on("reaction:send", (emoji) => {
+			if (!room || !player || !REACTIONS.includes(emoji)) return;
+			io.volatile.to(room.state.pin).emit("reaction", { playerId: player.id, emoji });
 		});
 
 		socket.on("singer:update", (update) => {
