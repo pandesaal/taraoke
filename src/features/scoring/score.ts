@@ -57,6 +57,8 @@ export interface Scorer {
 	addFrame(frame: PitchFrame): void;
 	/** Fraction (0 to 1) of note `index` sung in tune so far, for drawing. */
 	noteProgress(index: number): number;
+	/** Whether note `index` counts towards this score (in a party, only your own parts do). */
+	scored(index: number): boolean;
 	result(): ScoreResult;
 	/** Score over only the notes that have started by `timeMs`, for a live score mid-song. */
 	resultUntil(timeMs: number): ScoreResult;
@@ -75,26 +77,34 @@ export function firstNoteEndingAfter(notes: Note[], timeMs: number) {
 	return low;
 }
 
-export function createScorer(notes: Note[]): Scorer {
+/**
+ * Scores singing against `notes`. With `scored`, only the notes it marks count:
+ * the rest are neither credited nor held against the singer.
+ */
+export function createScorer(notes: Note[], scored?: readonly boolean[]): Scorer {
 	const sungMs = new Float64Array(notes.length);
-	const totalMs = notes.reduce((sum, note) => sum + note.endMs - note.startMs, 0);
+	const counts = (i: number) => !scored || scored[i] === true;
+	const duration = (i: number) => (counts(i) ? notes[i].endMs - notes[i].startMs : 0);
+	const totalMs = notes.reduce((sum, _, i) => sum + duration(i), 0);
 	let lastTimeMs: number | null = null;
 
-	const duration = (i: number) => notes[i].endMs - notes[i].startMs;
-	const progress = (i: number) => Math.min(1, sungMs[i] / (duration(i) * FULL_NOTE_RATIO));
+	const progress = (i: number) => (counts(i) ? Math.min(1, sungMs[i] / (duration(i) * FULL_NOTE_RATIO)) : 0);
 
 	/** Score over the first `count` notes, out of `outOfMs` of singing. */
 	const resultOf = (count: number, outOfMs: number): ScoreResult => {
 		let matchedMs = 0;
 		let notesHit = 0;
+		let totalNotes = 0;
 		for (let i = 0; i < count; i++) {
+			if (!counts(i)) continue;
+			totalNotes++;
 			matchedMs += progress(i) * duration(i);
 			if (progress(i) >= NOTE_HIT_RATIO) notesHit++;
 		}
 		return {
 			score: outOfMs > 0 ? Math.round(100 * Math.min(1, matchedMs / outOfMs) ** SCORE_CURVE) : 0,
 			notesHit,
-			totalNotes: count,
+			totalNotes,
 		};
 	};
 
@@ -111,6 +121,7 @@ export function createScorer(notes: Note[]): Scorer {
 			let bestCredit = 0;
 			for (let i = firstNoteEndingAfter(notes, sungAt - TIMING_TOLERANCE_MS); i < notes.length; i++) {
 				if (notes[i].startMs > sungAt + TIMING_TOLERANCE_MS) break;
+				if (!counts(i)) continue;
 				const credit = pitchCredit(midi, notes[i].midi);
 				// Prefer notes that still have room, so one note can't soak up all the credit.
 				if (credit > bestCredit || (credit === bestCredit && best >= 0 && progress(best) >= 1)) {
@@ -121,6 +132,7 @@ export function createScorer(notes: Note[]): Scorer {
 			if (best >= 0) sungMs[best] += bestCredit * elapsed;
 		},
 		noteProgress: progress,
+		scored: counts,
 		result() {
 			return resultOf(notes.length, totalMs);
 		},
@@ -131,7 +143,7 @@ export function createScorer(notes: Note[]): Scorer {
 			let startedMs = 0;
 			for (let i = 0; i < count; i++) startedMs += duration(i);
 			for (; started < notes.length && notes[started].startMs < timeMs; started++) {
-				startedMs += Math.min(duration(started), timeMs - notes[started].startMs);
+				if (counts(started)) startedMs += Math.min(duration(started), timeMs - notes[started].startMs);
 			}
 			return resultOf(started, startedMs);
 		},

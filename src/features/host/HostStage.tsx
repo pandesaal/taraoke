@@ -16,8 +16,8 @@ import { findCurrentLine, useLyrics } from "../lyrics/useLyrics";
 import { midiToFrequency } from "../pitch/notes";
 import { useSongClock } from "../playback/useSongClock";
 import { isSung, lineProgress, notesForLyrics } from "../scoring/lyricNotes";
-import { NoteLane } from "../scoring/NoteLane";
-import { createPitchTrail } from "../scoring/pitchTrail";
+import { NoteLane, type LaneSinger } from "../scoring/NoteLane";
+import { createPitchTrail, type PitchTrail } from "../scoring/pitchTrail";
 import { createScorer } from "../scoring/score";
 import { JoinQr } from "../lobby/JoinQr";
 import { PlayerIcon } from "../lobby/ui";
@@ -159,7 +159,20 @@ function SongStage({ item, song, room }: SongStageProps) {
 	}, [lines]);
 	// Fed with every singer's pitch, so notes light up when anyone hits them.
 	const scorer = useMemo(() => createScorer(notes), [notes]);
-	const trail = useMemo(() => createPitchTrail(), []);
+	// Each singer's pitch line, by player id.
+	const trails = useRef(new Map<string, PitchTrail>());
+	const players = useRef(room.players);
+	useEffect(() => {
+		players.current = room.players;
+	}, [room.players]);
+	const laneSingers = useCallback(
+		(): LaneSinger[] =>
+			[...trails.current].flatMap(([id, trail]) => {
+				const player = players.current.find((p) => p.id === id);
+				return player ? [{ id, trail, color: player.color }] : [];
+			}),
+		[],
+	);
 
 	const endMs = useCallback(() => {
 		const media = song.bgmSrc
@@ -257,7 +270,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 		live.current.clear();
 		resetClock(-leadInMs);
 		scorer.reset();
-		trail.clear();
+		trails.current.clear();
 		for (const media of [videoRef.current, bgmRef.current]) {
 			if (!media) continue;
 			media.pause();
@@ -279,7 +292,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 				.finally(() => (bgm.muted = false));
 		}
 		play();
-	}, [resetClock, leadInMs, scorer, trail, getTimeMs, play]);
+	}, [resetClock, leadInMs, scorer, getTimeMs, play]);
 
 	const finish = useCallback(() => {
 		pauseClock();
@@ -340,6 +353,9 @@ function SongStage({ item, song, room }: SongStageProps) {
 		(update: SingerUpdate) => {
 			if (update.queueItemId !== item.id) return;
 			live.current.set(update.playerId, { ...update, receivedAt: performance.now() });
+			let trail = trails.current.get(update.playerId);
+			if (!trail) trails.current.set(update.playerId, (trail = createPitchTrail()));
+			trail.add(update.timeMs, update.midi, update.midi !== null);
 			scorer.addFrame({
 				timeMs: update.timeMs,
 				frequency: update.midi === null ? null : midiToFrequency(update.midi),
@@ -453,7 +469,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 
 			{started && notes.length > 0 && (
 				<div className="absolute inset-x-0 top-6 h-[35%]">
-					<NoteLane notes={notes} scorer={scorer} getTimeMs={getTimeMs} trail={trail} />
+					<NoteLane notes={notes} scorer={scorer} getTimeMs={getTimeMs} singers={laneSingers} />
 				</div>
 			)}
 

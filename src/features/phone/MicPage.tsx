@@ -13,6 +13,7 @@ import { PlayerIcon, Toggle } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
 import { WhosSinging } from "../parts/WhosSinging";
 import { MicButton } from "./PhoneParty";
+import { TurnCue } from "./TurnCue";
 import { useFollowVideo } from "./useFollowVideo";
 import { usePhoneSinger, type OtherSinger } from "./usePhoneSinger";
 
@@ -69,6 +70,7 @@ export function MicPage() {
 			)}
 
 			<div className="sticky bottom-0 flex flex-col gap-3 bg-ink-900/95 px-4 pt-3 pb-9 backdrop-blur">
+				{onStage && <TurnCue />}
 				{micProblem && (
 					<p className="flex items-center gap-2 text-sm text-pink">
 						<TriangleAlert size={16} className="shrink-0" />

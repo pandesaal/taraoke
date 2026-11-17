@@ -8,6 +8,7 @@ import type { LatencyEstimator } from "../scoring/latency";
 import type { PitchTrail } from "../scoring/pitchTrail";
 import type { Note } from "../scoring/referenceNotes";
 import type { Scorer } from "../scoring/score";
+import type { Part } from "../parts/parts";
 
 export interface OtherSinger extends SingerUpdate {
 	receivedAt: number;
@@ -23,6 +24,10 @@ export interface PhoneSinger {
 	scorer: Scorer;
 	trail: PitchTrail;
 	latency: LatencyEstimator;
+	/** Who sings each of `lines`, or null if there's no lineup for the song. */
+	parts: Part[] | null;
+	/** Whether this phone is in the song's lineup (didn't sit it out). */
+	inLineup: boolean;
 	/** Song time the host is playing now. */
 	getTimeMs: () => number;
 	/** Song time being heard now, for drawing the singer's pitch against the notes. */

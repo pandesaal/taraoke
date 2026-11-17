@@ -21,21 +21,33 @@ const BALL_EASING = 0.35;
 // Brand colours (see index.css), as canvas can't read CSS variables cheaply.
 const UPCOMING_NOTE = "rgb(255 255 255 / 0.85)";
 const MISSED_NOTE = "rgb(255 255 255 / 0.22)";
+// Someone else's part, in a party.
+const OTHERS_NOTE = "rgb(255 255 255 / 0.3)";
 const HIT_NOTE = (strength: number) => `rgb(254 39 214 / ${strength})`; // magenta
 const PITCH_LINE = "rgb(236 245 8 / 0.9)"; // sunny
 const IN_TUNE = "rgb(236 245 8)"; // sunny
 const OFF_TUNE = "rgb(246 122 43)"; // orange
+
+/** One party singer's pitch line, in their colour. */
+export interface LaneSinger {
+	id: string;
+	trail: PitchTrail;
+	color: string;
+}
 
 interface NoteLaneProps {
 	notes: Note[];
 	scorer: Scorer;
 	/** Song time being heard right now (the clock minus speaker latency). */
 	getTimeMs: () => number;
-	trail: PitchTrail;
+	/** This device's singer. */
+	trail?: PitchTrail;
+	/** Party singers, read every frame. */
+	singers?: () => readonly LaneSinger[];
 }
 
 /** Karaoke-machine style note bars scrolling past a playhead, with the singer's pitch on top. */
-export function NoteLane({ notes, scorer, getTimeMs, trail }: NoteLaneProps) {
+export function NoteLane({ notes, scorer, getTimeMs, trail, singers }: NoteLaneProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 
 	const [low, high] = useMemo(() => {
@@ -54,9 +66,8 @@ export function NoteLane({ notes, scorer, getTimeMs, trail }: NoteLaneProps) {
 		const context = canvas?.getContext("2d");
 		if (!canvas || !context) return;
 		let frame = 0;
-		// Semitones (a multiple of 12) added to the singer's pitch to bring it near the notes.
-		let octaveShift = 0;
-		let ballY: number | null = null;
+		// Per singer: the octave shift (a multiple of 12) bringing their pitch near the notes, and the ball's position.
+		const lineState = new Map<string, { octaveShift: number; ballY: number | null }>();
 
 		const draw = () => {
 			const ratio = window.devicePixelRatio || 1;
@@ -99,7 +110,11 @@ export function NoteLane({ notes, scorer, getTimeMs, trail }: NoteLaneProps) {
 				const top = y(note.midi) - barHeight / 2;
 				// White bars to sing, dimmed once they've passed, filling magenta as they're hit.
 				const progress = scorer.noteProgress(i);
-				context.fillStyle = note.endMs < now && progress === 0 ? MISSED_NOTE : UPCOMING_NOTE;
+				context.fillStyle = !scorer.scored(i)
+					? OTHERS_NOTE
+					: note.endMs < now && progress === 0
+						? MISSED_NOTE
+						: UPCOMING_NOTE;
 				context.beginPath();
 				context.roundRect(left, top, barWidth, barHeight, barHeight / 2);
 				context.fill();
@@ -115,50 +130,60 @@ export function NoteLane({ notes, scorer, getTimeMs, trail }: NoteLaneProps) {
 			context.fillStyle = "rgb(255 255 255 / 0.35)";
 			context.fillRect(playheadX - 1, 0, 2, height);
 
-			// The whole line shares one octave shift, changed only when the singer is far
-			// from the note, so it doesn't flip between octaves from point to point.
-			const latest = trail.latestSung();
-			const sung = latest && now - latest.timeMs < BALL_HOLD_MS ? latest.midi : null;
-			if (sung !== null && nearest && Math.abs(sung + octaveShift - nearest.midi) > OCTAVE_HYSTERESIS) {
-				octaveShift = 12 * Math.round((nearest.midi - sung) / 12);
-			}
+			const lines: { id: string; trail: PitchTrail; color: string | null }[] = singers
+				? [...singers()]
+				: trail
+					? [{ id: "", trail, color: null }]
+					: [];
+			for (const line of lines) {
+				let state = lineState.get(line.id);
+				if (!state) lineState.set(line.id, (state = { octaveShift: 0, ballY: null }));
 
-			context.lineWidth = 3;
-			context.lineCap = "round";
-			context.lineJoin = "round";
-			context.strokeStyle = PITCH_LINE;
-			context.beginPath();
-			let previousTime = -Infinity;
-			for (const point of trail.points()) {
-				if (point.timeMs < now - PAST_MS || point.midi === null) continue;
-				const px = x(point.timeMs);
-				const py = y(point.midi + octaveShift);
-				if (point.timeMs - previousTime > MAX_LINE_GAP_MS) context.moveTo(px, py);
-				else context.lineTo(px, py);
-				previousTime = point.timeMs;
-			}
-			context.stroke();
+				// One octave shift per line, changed only when far from the note, so it doesn't flip.
+				const latest = line.trail.latestSung();
+				const sung = latest && now - latest.timeMs < BALL_HOLD_MS ? latest.midi : null;
+				if (sung !== null && nearest && Math.abs(sung + state.octaveShift - nearest.midi) > OCTAVE_HYSTERESIS) {
+					state.octaveShift = 12 * Math.round((nearest.midi - sung) / 12);
+				}
 
-			if (sung !== null) {
-				const targetY = y(sung + octaveShift);
-				ballY = ballY === null ? targetY : ballY + (targetY - ballY) * BALL_EASING;
-				const inTune = current !== null && pitchDistance(sung, current.midi) <= HIT_SEMITONES;
-				context.fillStyle = inTune ? IN_TUNE : OFF_TUNE;
-				context.shadowColor = inTune ? IN_TUNE : "transparent";
-				context.shadowBlur = 16;
+				context.lineWidth = 3;
+				context.lineCap = "round";
+				context.lineJoin = "round";
+				context.strokeStyle = line.color ?? PITCH_LINE;
 				context.beginPath();
-				context.arc(playheadX, ballY, ballRadius, 0, Math.PI * 2);
-				context.fill();
-				context.shadowBlur = 0;
-			} else {
-				ballY = null;
+				let previousTime = -Infinity;
+				for (const point of line.trail.points()) {
+					if (point.timeMs < now - PAST_MS || point.midi === null) continue;
+					const px = x(point.timeMs);
+					const py = y(point.midi + state.octaveShift);
+					if (point.timeMs - previousTime > MAX_LINE_GAP_MS) context.moveTo(px, py);
+					else context.lineTo(px, py);
+					previousTime = point.timeMs;
+				}
+				context.stroke();
+
+				if (sung !== null) {
+					const targetY = y(sung + state.octaveShift);
+					state.ballY = state.ballY === null ? targetY : state.ballY + (targetY - state.ballY) * BALL_EASING;
+					const inTune = current !== null && pitchDistance(sung, current.midi) <= HIT_SEMITONES;
+					const ball = line.color ?? (inTune ? IN_TUNE : OFF_TUNE);
+					context.fillStyle = ball;
+					context.shadowColor = inTune ? ball : "transparent";
+					context.shadowBlur = 16;
+					context.beginPath();
+					context.arc(playheadX, state.ballY, ballRadius, 0, Math.PI * 2);
+					context.fill();
+					context.shadowBlur = 0;
+				} else {
+					state.ballY = null;
+				}
 			}
 
 			frame = requestAnimationFrame(draw);
 		};
 		draw();
 		return () => cancelAnimationFrame(frame);
-	}, [notes, scorer, getTimeMs, trail, low, high]);
+	}, [notes, scorer, getTimeMs, trail, singers, low, high]);
 
 	return <canvas ref={canvasRef} aria-hidden className="h-full w-full" />;
 }

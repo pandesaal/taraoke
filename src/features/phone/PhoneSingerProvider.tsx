@@ -14,7 +14,9 @@ import type { SingerUpdate } from "../../../shared/events";
 import { playbackTimeMs } from "../../lib/serverClock";
 import { getSong, toPlayableSong } from "../../songs/library";
 import type { Song } from "../../songs/song";
-import { useLyrics } from "../lyrics/useLyrics";
+import { findCurrentLine, useLyrics } from "../lyrics/useLyrics";
+import { ALL } from "../parts/parts";
+import { useParts } from "../parts/useParts";
 import { SILENCE_THRESHOLD, type PitchListener } from "../pitch/pitchDetector";
 import { frequencyToMidi, midiToFrequency } from "../pitch/notes";
 import { usePitch } from "../pitch/usePitch";
@@ -35,6 +37,8 @@ const HOST_OUTPUT_LATENCY_MS = 60;
 // Singing for at least this long counts as having sung the song.
 const SANG_MS = 1500;
 const STALE_SINGER_MS = 5000;
+// Singing this early for your part already counts (people come in a little early).
+const EARLY_PART_MS = 300;
 
 export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 	const { room, me, socket } = useLobby();
@@ -68,15 +72,34 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 	const song = item && loaded?.itemId === item.id ? loaded.song : null;
 	const lines = useLyrics(song?.lrc ?? "", song?.notes);
 	const notes = useMemo(() => notesForLyrics(song?.notes ?? [], lines), [song?.notes, lines]);
-	const scorer = useMemo(() => createScorer(notes), [notes]);
+	const parts = useParts(lines, room, item?.id);
+	const inLineup = Boolean(me && room?.lineup?.queueItemId === item?.id && room?.lineup?.singers.includes(me.id));
+	// The lines this phone sings: its own verses and the chorus, or nothing if it sat
+	// the song out. Null (no lineup) means every line, like singing solo.
+	const myLines = useMemo(
+		() => (parts ? parts.map((part) => inLineup && (part === ALL || part === me?.id)) : null),
+		[parts, inLineup, me?.id],
+	);
+	// Only notes in your own lines count: singing along to someone else's verse is
+	// ignored, not held against you.
+	const scorer = useMemo(() => {
+		const scored = myLines && notes.map((note) => myLines[Math.max(0, findCurrentLine(lines, note.startMs))] === true);
+		return createScorer(notes, scored ?? undefined);
+	}, [notes, lines, myLines]);
 	const latency = useMemo(() => createLatencyEstimator(notes, DEFAULT_TOTAL_LATENCY_MS), [notes]);
 	const trail = useMemo(() => createPitchTrail(), []);
 
 	const playbackRef = useRef(playback);
 	const micOnRef = useRef(false);
+	// Whether song time `timeMs` is in one of this phone's lines.
+	const isMyLineRef = useRef<(timeMs: number) => boolean>(() => true);
 	useEffect(() => {
 		playbackRef.current = playback;
 	}, [playback]);
+	useEffect(() => {
+		isMyLineRef.current = (timeMs) =>
+			!myLines || myLines[findCurrentLine(lines, timeMs + EARLY_PART_MS)] === true;
+	}, [lines, myLines]);
 
 	// What this phone did for the song on stage.
 	const sung = useRef({
@@ -125,9 +148,11 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 			const current = point?.timeMs === timeMs ? point.midi : null;
 			scorer.addFrame({ timeMs, frequency: current === null ? null : midiToFrequency(current) });
 			const s = sung.current;
-			if (current !== null && s.lastTimeMs) s.sangMs += Math.min(100, Math.max(0, timeMs - s.lastTimeMs));
+			// Outside your own lines, your singing isn't counted or shown to the party.
+			const mine = isMyLineRef.current(timeMs);
+			if (current !== null && mine && s.lastTimeMs) s.sangMs += Math.min(100, Math.max(0, timeMs - s.lastTimeMs));
 			s.lastTimeMs = timeMs;
-			s.midi = current;
+			s.midi = mine ? current : null;
 			s.joined = true;
 		},
 		[getTimeMs, latency, trail, scorer],
@@ -237,6 +262,8 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		scorer,
 		trail,
 		latency,
+		parts,
+		inLineup,
 		getTimeMs,
 		getHeardMs,
 		micOn,
