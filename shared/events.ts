@@ -12,7 +12,7 @@ export interface Player {
 	role: Role;
 	connected: boolean;
 	/** Set once a signed-in device links its account: the player then shows the account's picture. */
-	account?: { id: string; avatar: string | null; avatarVersion: number };
+	account?: { id: string; avatar: string | null; avatarVersion: number; premium?: boolean };
 }
 
 export interface QueueItem {
@@ -28,7 +28,9 @@ export interface QueueItem {
 
 /** Solo: one singer, like a karaoke machine at home (Versus starts off). */
 export type PartyMode = "solo" | "group";
-export const MAX_GUESTS = 10;
+/** Guests a Group party takes: more when the host's account is Premium (a demo in the prototype). */
+export const FREE_GUESTS = 4;
+export const PREMIUM_GUESTS = 20;
 
 export type PlaybackStatus = "loading" | "ready" | "playing" | "paused" | "finished";
 
@@ -112,6 +114,8 @@ export interface RoomState {
 	/** Who's singing the song on stage. */
 	lineup: Lineup | null;
 	audio: AudioSettings;
+	/** Most guests allowed: FREE_GUESTS, or PREMIUM_GUESTS when the host's account is Premium. */
+	guestLimit: number;
 	/** Finished songs, most recent last. */
 	results: SongResult[];
 }
@@ -123,7 +127,7 @@ export interface Session {
 	token: string;
 }
 
-/** Why joining failed. "full": the party has MAX_GUESTS guests, so Premium is offered. */
+/** Why joining failed. "full": the party is at its guest limit, so Premium is offered. */
 export type JoinErrorCode = "not-found" | "full" | "ended";
 
 export type JoinResult =

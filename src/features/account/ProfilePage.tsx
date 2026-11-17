@@ -1,7 +1,7 @@
 // Your profile. Used under /profile, /host/party/profile and /party/profile.
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Loader2, Pencil, Users } from "lucide-react";
+import { Crown, Loader2, Pencil, Users } from "lucide-react";
 import type { HistoryEntry } from "../../../shared/accounts";
 import { primaryButton, secondaryButton } from "../../components/styles";
 import { listSongs, type StoredSong } from "../../songs/library";
@@ -50,7 +50,10 @@ export function ProfilePage() {
 			<div className="flex flex-wrap items-center gap-4">
 				<Avatar account={account} size={72} className="ring-2 ring-white/20" />
 				<div className="min-w-0 flex-1">
-					<h1 className="truncate text-4xl">{account.displayName}</h1>
+					<h1 className="flex items-center gap-2 truncate text-4xl">
+						{account.displayName}
+						{account.premium && <Crown size={24} className="shrink-0 text-sunny" aria-label="Premium" />}
+					</h1>
 					<p className="text-white/60">
 						@{account.username} ·{" "}
 						<Link to="../friends" relative="path" className="hover:underline">
@@ -59,6 +62,11 @@ export function ProfilePage() {
 					</p>
 				</div>
 				<div className="flex items-center gap-3">
+					{!account.premium && (
+						<Link to="../premium" relative="path" className={`${secondaryButton} px-4 py-1.5 text-sm`}>
+							<Crown size={14} /> Premium
+						</Link>
+					)}
 					<Link to="../friends" relative="path" className={`${secondaryButton} px-4 py-1.5 text-sm`}>
 						<Users size={14} /> Friends
 					</Link>

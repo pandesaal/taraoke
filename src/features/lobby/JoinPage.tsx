@@ -5,7 +5,7 @@ import { Loader2, ScanLine } from "lucide-react";
 import { BrandHeader } from "../../components/BrandHeader";
 import { Splash } from "../../components/Splash";
 import { primaryButton } from "../../components/styles";
-import { MAX_GUESTS } from "../../../shared/events";
+import { FREE_GUESTS, PREMIUM_GUESTS } from "../../../shared/events";
 import { saveName, savedName } from "../../lib/device";
 import { PIN_LENGTH, PinInput } from "./PinInput";
 import { PremiumPopup } from "./ui";
@@ -102,7 +102,8 @@ export function JoinPage() {
 
 			{full && (
 				<PremiumPopup
-					feature={`Inviting more than ${MAX_GUESTS} guests`}
+					feature={`A party with more than ${FREE_GUESTS} guests`}
+					note={`This party is full. Its host can go Premium for up to ${PREMIUM_GUESTS} guests.`}
 					onClose={() => setFull(false)}
 				/>
 			)}

@@ -4,6 +4,7 @@ import express, { type Request, type Response } from "express";
 import mongoose from "mongoose";
 import {
 	FRIEND_CODE_PATTERN,
+	FREE_GROUPS,
 	GROUP_NAME_MAX_LENGTH,
 	type FriendGroup,
 	type FriendsList,
@@ -201,6 +202,8 @@ friendsRouter.get("/groups", async (req, res) => {
 friendsRouter.post("/groups", express.json(), async (req, res) => {
 	const me = await currentUser(req);
 	if (!me) return fail(res, 401, "Sign in first.");
+	if (!me.premium && (await GroupModel.countDocuments({ ownerId: me.id })) >= FREE_GROUPS)
+		return res.status(403).json({ error: "More than one group is a Premium feature.", code: "premium" });
 	const fields = await groupFields(me.id, req.body);
 	if (!fields.name) return fail(res, 400, "Give the group a name.");
 	await GroupModel.create({ id: randomUUID(), ownerId: me.id, ...fields });

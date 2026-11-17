@@ -1,5 +1,6 @@
 // Small pieces shared by the host and phone party screens.
 import { useEffect, type ReactNode } from "react";
+import { Link } from "react-router";
 import { Crown, X } from "lucide-react";
 import type { Player } from "../../../shared/events";
 import { panel, primaryButton, secondaryButton } from "../../components/styles";
@@ -52,7 +53,19 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** Demo paywall: premium features aren't for sale in the prototype. */
-export function PremiumPopup({ feature, onClose }: { feature: string; onClose: () => void }) {
+export function PremiumPopup({
+	feature,
+	note,
+	to = "/premium",
+	onClose,
+}: {
+	feature: string;
+	/** Instead of the Premium link, e.g. when it's someone else's account that needs it. */
+	note?: string;
+	/** Where the Premium page is in this part of the app. */
+	to?: string;
+	onClose: () => void;
+}) {
 	return (
 		<Modal title="Tara-oke Premium" onClose={onClose}>
 			<div className="flex flex-col items-center gap-4 text-center">
@@ -62,14 +75,14 @@ export function PremiumPopup({ feature, onClose }: { feature: string; onClose: (
 				<p className="text-lg">
 					<span className="font-semibold">{feature}</span> is a Premium feature.
 				</p>
-				<p className="text-sm text-white/60">
-					Premium isn't available in this prototype yet. Thanks for wanting it, though!
-				</p>
+				{note && <p className="text-sm text-white/60">{note}</p>}
 				<div className="flex flex-wrap justify-center gap-3">
-					<button type="button" disabled className={primaryButton}>
-						<Crown size={16} />
-						Get Premium
-					</button>
+					{!note && (
+						<Link to={to} onClick={onClose} className={primaryButton}>
+							<Crown size={16} />
+							See Premium
+						</Link>
+					)}
 					<button type="button" onClick={onClose} className={secondaryButton}>
 						Maybe later
 					</button>

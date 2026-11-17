@@ -12,6 +12,8 @@ export interface AccountState {
 	update(changes: { displayName?: string; private?: boolean; avatar?: string | null }): Promise<void>;
 	uploadAvatar(image: Blob): Promise<void>;
 	toggleFavorite(songId: string): Promise<void>;
+	/** Demo checkout: turns Premium on or off for this account. */
+	setPremium(on: boolean): Promise<void>;
 }
 
 export const AccountContext = createContext<AccountState | null>(null);

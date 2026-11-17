@@ -6,7 +6,8 @@ import { Loader2, PartyPopper, Plus, Search } from "lucide-react";
 import { GroupEditor } from "./GroupEditor";
 import { useLobby } from "../lobby/useLobby";
 import { InviteFriendsModal } from "../social/InviteFriendsModal";
-import type { FriendGroup, FriendsList, PublicUser } from "../../../shared/accounts";
+import { FREE_GROUPS, type FriendGroup, type FriendsList, type PublicUser } from "../../../shared/accounts";
+import { PremiumPopup } from "../lobby/ui";
 import { primaryButton, secondaryButton, textField } from "../../components/styles";
 import { Avatar } from "../account/Avatar";
 import { useAccount } from "../account/useAccount";
@@ -46,6 +47,7 @@ export function FriendsPage() {
 	const [groups, setGroups] = useState<FriendGroup[]>([]);
 	// The group being edited: an existing one, "new", or none.
 	const [editing, setEditing] = useState<FriendGroup | "new" | null>(null);
+	const [paywall, setPaywall] = useState(false);
 
 	const refresh = useCallback(() => {
 		getFriends().then(setList, () => setList({ friends: [], incoming: [], outgoing: [] }));
@@ -164,7 +166,10 @@ export function FriendsPage() {
 			<section className="flex flex-col gap-2">
 				<div className="flex items-center justify-between gap-3">
 					<h2 className="font-sans text-base font-semibold">Groups</h2>
-					<button type="button" onClick={() => setEditing("new")} className={`${secondaryButton} px-3 py-1 text-sm`}>
+					<button
+						type="button"
+						onClick={() => (!account.premium && groups.length >= FREE_GROUPS ? setPaywall(true) : setEditing("new"))}
+						className={`${secondaryButton} px-3 py-1 text-sm`}>
 						<Plus size={14} /> New group
 					</button>
 				</div>
@@ -191,6 +196,9 @@ export function FriendsPage() {
 					</ul>
 				)}
 			</section>
+			{paywall && (
+				<PremiumPopup feature="More than one group" to="../premium" onClose={() => setPaywall(false)} />
+			)}
 			{editing && (
 				<GroupEditor
 					group={editing === "new" ? null : editing}

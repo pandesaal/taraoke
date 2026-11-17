@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { Loader2 } from "lucide-react";
-import { MAX_GUESTS, type PartyMode } from "../../../shared/events";
+import { FREE_GUESTS, PREMIUM_GUESTS, type PartyMode } from "../../../shared/events";
 import { BrandHeader } from "../../components/BrandHeader";
 import { Splash } from "../../components/Splash";
 import { primaryButton, secondaryButton } from "../../components/styles";
@@ -14,11 +14,13 @@ import { FriendChecklist } from "../friends/FriendChecklist";
 import { getFriends, getGroups, toggled } from "../friends/friendsApi";
 import { setPendingInvites } from "../social/pendingInvites";
 
-const MODES: { mode: PartyMode; label: string; description: string }[] = [
+const modes = (premium: boolean): { mode: PartyMode; label: string; description: string }[] => [
 	{
 		mode: "group",
-		label: `Group (up to ${MAX_GUESTS})`,
-		description: "Friends join from their phones and sing together or against each other.",
+		label: `Group (up to ${premium ? PREMIUM_GUESTS : FREE_GUESTS})`,
+		description: premium
+			? "Friends join from their phones and sing together or against each other."
+			: `Friends join from their phones and sing together or against each other. Premium: up to ${PREMIUM_GUESTS}.`,
 	},
 	{ mode: "solo", label: "Solo", description: "Just you and your phone. Versus Mode starts off." },
 ];
@@ -121,7 +123,7 @@ export function CreatePartyPage() {
 						<div className="grid gap-10 md:grid-cols-2">
 							<fieldset className="flex flex-col gap-4">
 								<legend className="mb-3 text-lg">Who's singing?</legend>
-								{MODES.map((option) => (
+								{modes(account?.premium ?? false).map((option) => (
 									<label key={option.mode} className="flex w-fit cursor-pointer items-start gap-3">
 										<input
 											type="radio"

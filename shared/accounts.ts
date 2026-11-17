@@ -49,6 +49,8 @@ export interface FriendGroup {
 }
 
 export const GROUP_NAME_MAX_LENGTH = 24;
+/** Groups a free account can have; Premium has no limit. */
+export const FREE_GROUPS = 1;
 
 export const FRIEND_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
 

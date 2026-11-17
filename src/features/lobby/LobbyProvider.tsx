@@ -110,7 +110,8 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 
 	// A signed-in device's player takes its account's name and picture, and its scores are saved.
 	const { account } = useAccount();
-	const linked = account && session && `${account.id}:${account.displayName}:${account.avatar}:${account.avatarVersion}`;
+	const linked =
+		account && session && `${account.id}:${account.displayName}:${account.avatar}:${account.avatarVersion}:${account.premium}`;
 	useEffect(() => {
 		if (!linked || !session || status !== "connected") return;
 		accountRequest("/link", {

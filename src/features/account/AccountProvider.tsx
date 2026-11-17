@@ -40,9 +40,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 		[account],
 	);
 
+	const setPremium = useCallback(async (on: boolean) => {
+		setAccount(await accountRequest("/me/premium", { method: "POST", ...json({ on }) }));
+	}, []);
+
 	const value = useMemo<AccountState>(
-		() => ({ account, signUp, signIn, signOut, update, uploadAvatar, toggleFavorite }),
-		[account, signUp, signIn, signOut, update, uploadAvatar, toggleFavorite],
+		() => ({ account, signUp, signIn, signOut, update, uploadAvatar, toggleFavorite, setPremium }),
+		[account, signUp, signIn, signOut, update, uploadAvatar, toggleFavorite, setPremium],
 	);
 	return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

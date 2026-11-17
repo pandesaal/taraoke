@@ -185,6 +185,15 @@ accountsRouter.put("/me/avatar", express.raw({ type: AVATAR_TYPES, limit: AVATAR
 });
 
 // Links this device's party player to the signed-in account (see linkPlayerToAccount).
+// Demo checkout: there's no real payment in the prototype.
+accountsRouter.post("/me/premium", express.json(), async (req, res) => {
+	const user = await currentUser(req);
+	if (!user) return fail(res, 401, "Sign in first.");
+	user.premium = req.body?.on !== false;
+	await user.save();
+	res.json({ account: toAccount(user) });
+});
+
 accountsRouter.post("/link", express.json(), async (req, res) => {
 	const user = await currentUser(req);
 	if (!user) return fail(res, 401, "Sign in first.");

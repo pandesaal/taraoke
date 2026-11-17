@@ -4,7 +4,8 @@ import type { Server, Socket } from "socket.io";
 import {
 	AUDIO_RANGE,
 	DEFAULT_AUDIO,
-	MAX_GUESTS,
+	FREE_GUESTS,
+	PREMIUM_GUESTS,
 	REACTIONS,
 	type ClientToServerEvents,
 	type JoinResult,
@@ -112,6 +113,9 @@ export function onLobbyEvent(listener: (event: LobbyEvent) => void) {
 
 const hostOf = (room: Room) => room.state.players.find((p) => p.role === "host");
 
+/** From the host's account, so upgrading mid-party lets more people in straight away. */
+const guestLimit = (room: Room) => (hostOf(room)?.account?.premium ? PREMIUM_GUESTS : FREE_GUESTS);
+
 /** Running parties whose host is signed in to one of these accounts. */
 export function partiesHostedBy(accountIds: Set<string>) {
 	return [...rooms.values()].flatMap((room) => {
@@ -147,7 +151,8 @@ export function attachLobby(io: LobbyServer) {
 		if (!room || !player || room.tokens.get(player.id) !== session.token) return false;
 		// The host doesn't sing, so it keeps its name; its account matters for Premium.
 		if (player.role === "singer") player.name = account.displayName;
-		player.account = { id: account.id, avatar: account.avatar, avatarVersion: account.avatarVersion };
+		player.account = { id: account.id, avatar: account.avatar, avatarVersion: account.avatarVersion, premium: account.premium };
+		room.state.guestLimit = guestLimit(room);
 		for (const result of room.state.results) saveScore(room, account.id, result, player.id);
 		broadcast(room);
 		notify(
@@ -257,6 +262,7 @@ export function attachLobby(io: LobbyServer) {
 					playback: null,
 					lineup: null,
 					audio: { ...DEFAULT_AUDIO },
+					guestLimit: FREE_GUESTS,
 					results: [],
 				},
 				tokens: new Map(),
@@ -274,9 +280,9 @@ export function attachLobby(io: LobbyServer) {
 				return;
 			}
 			const name = cleanName(options?.name, `Singer ${guestCount(target) + 1}`);
-			if (guestCount(target) >= MAX_GUESTS) {
+			if (guestCount(target) >= guestLimit(target)) {
 				// The phone offers Premium; the host hears someone was turned away.
-				ack({ ok: false, code: "full", error: `This party is full (${MAX_GUESTS} guests).` });
+				ack({ ok: false, code: "full", error: `This party is full (${guestLimit(target)} guests).` });
 				const host = target.state.players.find((p) => p.role === "host");
 				const hostSocket = host && target.sockets.get(host.id);
 				if (hostSocket) io.to(hostSocket).emit("room:full", name);

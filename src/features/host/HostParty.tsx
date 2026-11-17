@@ -1,6 +1,6 @@
 // The Host Display during a party: header, the current page, and the player bar.
 import { useEffect, useRef, useState } from "react";
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Navigate, NavLink, Outlet, useLocation, useNavigate, Link } from "react-router";
 import {
 	Crown,
 	List,
@@ -17,7 +17,7 @@ import {
 	SquarePlus,
 	WifiOff,
 } from "lucide-react";
-import { MAX_GUESTS } from "../../../shared/events";
+import { PREMIUM_GUESTS } from "../../../shared/events";
 import { BrandHeader } from "../../components/BrandHeader";
 import { SongCover } from "../../components/SongCover";
 import { Splash } from "../../components/Splash";
@@ -137,8 +137,12 @@ export function HostParty() {
 			{turnedAway && (
 				<p className="flex items-center justify-center gap-2 bg-ink-700 px-4 py-1.5 text-sm">
 					<Crown size={14} className="text-orange" />
-					{turnedAway} couldn't join: the party is full ({MAX_GUESTS}/{MAX_GUESTS}). Premium raises
-					the limit.
+					{turnedAway} couldn't join: the party is full ({room?.guestLimit}/{room?.guestLimit}).
+					{room && room.guestLimit < PREMIUM_GUESTS && (
+						<Link to={`${BASE}/premium`} className="ml-2 rounded-full bg-brand px-3 py-0.5 font-semibold">
+							Go Premium for up to {PREMIUM_GUESTS}
+						</Link>
+					)}
 				</p>
 			)}
 			{status === "reconnecting" && (

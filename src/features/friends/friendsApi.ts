@@ -3,10 +3,19 @@ import { SERVER_URL } from "../../lib/serverUrl";
 
 export type FoundUser = PublicUser & { relation: Relation };
 
+/** A failed request; `code` is "premium" when the feature needs Premium. */
+export class ApiError extends Error {
+	readonly code?: string;
+	constructor(message: string, code?: string) {
+		super(message);
+		this.code = code;
+	}
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
 	const response = await fetch(`${SERVER_URL}/api/account${path}`, { credentials: "include", ...init });
 	const body = await response.json().catch(() => ({}));
-	if (!response.ok) throw new Error(body.error ?? `Something went wrong (${response.status}).`);
+	if (!response.ok) throw new ApiError(body.error ?? `Something went wrong (${response.status}).`, body.code);
 	return body as T;
 }
 
