@@ -51,11 +51,17 @@ export function HostParty() {
 	const [exitTo, setExitTo] = useState("/");
 	const onStage = location.pathname === BASE || location.pathname === `${BASE}/`;
 
-	// A new song on stage brings the stage back up.
-	const currentId = room?.current?.id;
+	// A new song on stage brings the stage back up (not one that was already on when this page opened).
+	const hasRoom = room !== null;
+	const currentId = room?.current?.id ?? "";
+	// Undefined until the party has (re)connected.
+	const shownId = useRef<string>(undefined);
 	useEffect(() => {
-		if (currentId) navigate(BASE);
-	}, [currentId, navigate]);
+		if (!hasRoom || currentId === shownId.current) return;
+		const first = shownId.current === undefined;
+		shownId.current = currentId;
+		if (currentId && !first) navigate(BASE);
+	}, [hasRoom, currentId, navigate]);
 
 	useEffect(() => {
 		const onFull = (name: string) => setTurnedAway(name);

@@ -20,6 +20,7 @@ import { JoinQr } from "../lobby/JoinQr";
 import { PlayerIcon } from "../lobby/ui";
 import { useLobby, useSingerUpdates } from "../lobby/useLobby";
 import { joinUrl } from "../../lib/device";
+import { playbackTimeMs } from "../../lib/serverClock";
 import { onHostCommand } from "./hostCommands";
 import { SongCover } from "../../components/SongCover";
 import { partySummary, teamScore } from "../../../shared/standings";
@@ -134,7 +135,12 @@ function SongStage({ item, song, room }: SongStageProps) {
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const bgmRef = useRef<HTMLAudioElement>(null);
 	const lyricRef = useRef<HTMLParagraphElement>(null);
-	const [status, setStatus] = useState<PlaybackStatus>("loading");
+	// This page reloaded mid-song: carry on from what the server last had, instead of starting over.
+	const [resume] = useState(() => {
+		const playback = room.current?.id === item.id ? room.playback : null;
+		return playback && playback.attempt > 0 && ["playing", "paused", "finished"].includes(playback.status) ? playback : null;
+	});
+	const [status, setStatus] = useState<PlaybackStatus>(resume?.status === "finished" ? "finished" : "loading");
 	const [currentLine, setCurrentLine] = useState(-1);
 	const [showNextLine, setShowNextLine] = useState(false);
 	const [countdown, setCountdown] = useState<number | null>(null);
@@ -190,7 +196,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 	// Live singers, from their phones (see onSinger below).
 	const live = useRef(new Map<string, LiveSinger>());
 	// Goes up on every (re)start; phones reset their scores when it changes.
-	const attempt = useRef(0);
+	const attempt = useRef(resume?.attempt ?? 0);
 
 	const report = useCallback(
 		(next: PlaybackStatus) => {
@@ -238,8 +244,8 @@ function SongStage({ item, song, room }: SongStageProps) {
 
 	// Tell everyone once it's ready to start.
 	useEffect(() => {
-		if (status === "ready") report("ready");
-	}, [status, report]);
+		if (status === "ready" && !resume) report("ready");
+	}, [status, resume, report]);
 
 	const playMedia = useCallback(() => {
 		const onError = (err: unknown) => {
@@ -319,9 +325,23 @@ function SongStage({ item, song, room }: SongStageProps) {
 		};
 	}, [socket, status, start, pause, play]);
 
+	const resumed = useRef(false);
+	useEffect(() => {
+		if (status !== "ready" || !resume || resumed.current) return;
+		const timer = window.setTimeout(() => {
+			resumed.current = true;
+			const timeMs = playbackTimeMs(resume);
+			resetClock(timeMs);
+			for (const media of [videoRef.current, bgmRef.current]) if (media) media.currentTime = Math.max(0, timeMs) / 1000;
+			if (resume.status === "playing") play();
+			else changeStatus("paused");
+		}, 0);
+		return () => window.clearTimeout(timer);
+	}, [status, resume, resetClock, play, changeStatus]);
+
 	// Starts on its own after a moment, so the party keeps moving.
 	useEffect(() => {
-		if (status !== "ready") return;
+		if (status !== "ready" || resume) return;
 		const deadline = performance.now() + AUTO_START_S * 1000;
 		const timer = window.setInterval(() => {
 			const left = Math.ceil((deadline - performance.now()) / 1000);
@@ -332,7 +352,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 			}
 		}, 250);
 		return () => window.clearInterval(timer);
-	}, [status, start]);
+	}, [status, resume, start]);
 
 	// Keeps everyone's clocks on the host's.
 	useEffect(() => {
