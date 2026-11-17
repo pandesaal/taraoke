@@ -11,7 +11,8 @@ const crossOriginIsolation = {
 // The Node server (npm run server).
 const SERVER = process.env.SERVER_PROXY_TARGET ?? "http://localhost:3001";
 const proxy = {
-	"/api": SERVER,
+	// xfwd: the server sees the app's own address (for Google sign-in's return address).
+	"/api": { target: SERVER, changeOrigin: true, xfwd: true },
 	"/socket.io": { target: SERVER, ws: true },
 };
 

@@ -36,6 +36,7 @@ const userSchema = new mongoose.Schema(
 		private: { type: Boolean, default: false },
 		premium: { type: Boolean, default: false },
 		favorites: { type: [String], default: [] },
+		googleId: { type: String, index: { unique: true, sparse: true } },
 	},
 	{ timestamps: true },
 );
@@ -214,4 +215,130 @@ accountsRouter.get("/users/:id/avatar", async (req: Request<{ id: string }>, res
 	// The URL carries the photo's version, so it can be cached for good.
 	res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
 	res.send(user.avatarImage);
+});
+
+// --- Google sign-in (only when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set) ---
+
+const GOOGLE_ID = process.env.GOOGLE_CLIENT_ID;
+const GOOGLE_SECRET = process.env.GOOGLE_CLIENT_SECRET;
+const OAUTH_COOKIE = "taraoke_oauth";
+const OAUTH_MINUTES = 10;
+
+accountsRouter.get("/config", (_req, res) => {
+	res.json({ google: Boolean(GOOGLE_ID && GOOGLE_SECRET) });
+});
+
+/** This app's address as the browser sees it, for Google's redirect (APP_URL overrides it). */
+function appUrl(req: Request) {
+	if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
+	const proto = req.get("x-forwarded-proto")?.split(",")[0] ?? req.protocol;
+	return `${proto}://${req.get("x-forwarded-host") ?? req.get("host")}`;
+}
+
+const redirectUri = (req: Request) => `${appUrl(req)}/api/account/google/callback`;
+// Only paths on this site, so the sign-in can't send people elsewhere.
+const safeBack = (back: unknown) => (typeof back === "string" && /^\/(?!\/)/.test(back) ? back : "/profile");
+
+accountsRouter.get("/google/start", (req, res) => {
+	if (!GOOGLE_ID || !GOOGLE_SECRET) return fail(res, 404, "Google sign-in isn't set up.");
+	const state = randomBytes(16).toString("base64url");
+	res.cookie(OAUTH_COOKIE, `${state}|${safeBack(req.query.back)}`, {
+		httpOnly: true,
+		sameSite: "lax",
+		secure: req.secure || req.get("x-forwarded-proto") === "https",
+		maxAge: OAUTH_MINUTES * 60_000,
+		path: "/api/account/google",
+	});
+	const params = new URLSearchParams({
+		client_id: GOOGLE_ID,
+		redirect_uri: redirectUri(req),
+		response_type: "code",
+		scope: "openid email profile",
+		state,
+		prompt: "select_account",
+	});
+	res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
+});
+
+interface GoogleProfile {
+	sub: string;
+	email?: string;
+	name?: string;
+	picture?: string;
+}
+
+/** A free username from the Google email, e.g. "maria.santos" or "maria.santos42". */
+async function freeUsername(profile: GoogleProfile) {
+	const base =
+		(profile.email?.split("@")[0] ?? profile.name ?? "singer")
+			.toLowerCase()
+			.replace(/[^a-z0-9_.]/g, "")
+			.slice(0, 16) || "singer";
+	const padded = base.length < 3 ? `${base}___`.slice(0, 3) : base;
+	for (let i = 0; i < 20; i++) {
+		const name = i === 0 ? padded : `${padded}${Math.floor(Math.random() * 1000)}`;
+		if (!(await UserModel.exists({ username: name }))) return name;
+	}
+	return `singer${randomBytes(3).toString("hex")}`;
+}
+
+accountsRouter.get("/google/callback", async (req, res) => {
+	const raw = req
+		.get("cookie")
+		?.split(";")
+		.map((part) => part.trim().split("="))
+		.find(([name]) => name === OAUTH_COOKIE)?.[1];
+	const saved = raw ? decodeURIComponent(raw) : "";
+	const split = saved.indexOf("|");
+	const [state, back] = split === -1 ? ["", ""] : [saved.slice(0, split), safeBack(saved.slice(split + 1))];
+	res.clearCookie(OAUTH_COOKIE, { path: "/api/account/google" });
+	const failed = () => res.redirect("/account?error=google");
+	if (!GOOGLE_ID || !GOOGLE_SECRET || !state || req.query.state !== state || typeof req.query.code !== "string")
+		return failed();
+
+	try {
+		const tokens = await fetch("https://oauth2.googleapis.com/token", {
+			method: "POST",
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({
+				code: req.query.code,
+				client_id: GOOGLE_ID,
+				client_secret: GOOGLE_SECRET,
+				redirect_uri: redirectUri(req),
+				grant_type: "authorization_code",
+			}),
+		}).then((r) => r.json() as Promise<{ id_token?: string; error_description?: string }>);
+		if (!tokens.id_token) throw new Error(tokens.error_description ?? "No ID token");
+		// Straight from Google over HTTPS with our secret, so its contents can be trusted.
+		const profile = JSON.parse(Buffer.from(String(tokens.id_token).split(".")[1], "base64url").toString()) as GoogleProfile;
+		if (!profile.sub) throw new Error("No Google account id");
+
+		let user = await UserModel.findOne({ googleId: profile.sub });
+		if (!user) {
+			user = await UserModel.create({
+				id: randomUUID(),
+				username: await freeUsername(profile),
+				displayName: (profile.name ?? "Singer").slice(0, DISPLAY_NAME_MAX_LENGTH),
+				googleId: profile.sub,
+			});
+			// Copied here, so it loads like any uploaded photo (the app blocks other sites' images).
+			if (profile.picture) {
+				const photo = await fetch(profile.picture).catch(() => null);
+				if (photo?.ok) {
+					user.set({
+						avatarImage: Buffer.from(await photo.arrayBuffer()),
+						avatarType: photo.headers.get("content-type") ?? "image/jpeg",
+						avatar: "upload",
+						avatarVersion: 1,
+					});
+					await user.save();
+				}
+			}
+		}
+		startSession(req, res, user.id);
+		res.redirect(back || "/profile");
+	} catch (err) {
+		console.error("[accounts] Google sign-in failed:", err);
+		failed();
+	}
 });
