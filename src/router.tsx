@@ -57,17 +57,22 @@ export const router = createBrowserRouter([
 						index: true,
 						lazy: async () => ({ Component: (await import("./features/songbook/SongbookPage")).SongbookPage }),
 					},
-					{
-						path: "upload",
-						lazy: async () => ({ Component: (await import("./features/extraction/UploadPage")).UploadPage }),
-					},
+					// Dev only (see lib/songAdmin.ts); checked inline so production builds leave the page out.
+					...(import.meta.env.DEV
+						? [
+								{
+									path: "upload",
+									lazy: async () => ({ Component: (await import("./features/extraction/UploadPage")).UploadPage }),
+								},
+							]
+						: []),
 					{ path: "pitch", Component: PitchPage },
 				],
 			},
 
 			// Where these pages used to be, so old links and bookmarks still work.
 			{ path: "songbook", element: <Navigate to="/solo" replace /> },
-			{ path: "upload", element: <Navigate to="/solo/upload" replace /> },
+			...(import.meta.env.DEV ? [{ path: "upload", element: <Navigate to="/solo/upload" replace /> }] : []),
 			{ path: "pitch", element: <Navigate to="/solo/pitch" replace /> },
 
 			// Any other URL, with the site navigation so there's a way out.

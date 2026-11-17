@@ -21,7 +21,8 @@ export async function ensureNotes(song: StoredSong): Promise<StoredSong> {
 	if (song.notes && song.notesVersion === NOTES_VERSION) return song;
 	const { mono, sampleRate } = await decodeVocals(song);
 	const notes = await extractNotesInWorker(mono, sampleRate);
-	return updateSong(song.id, { notes, notesVersion: NOTES_VERSION });
+	// Only the owner's computer may save them; elsewhere they're used this time only.
+	return updateSong(song.id, { notes, notesVersion: NOTES_VERSION }).catch(() => ({ ...song, notes, notesVersion: NOTES_VERSION }));
 }
 
 /** Looks the lyrics up on LRCLIB again and aligns them to the video. Null when not listed. */

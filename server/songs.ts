@@ -16,6 +16,7 @@ import {
 } from "../shared/songs.ts";
 import { findCover } from "./covers.ts";
 import { SongModel } from "./songModel.ts";
+import { localOnly } from "./localOnly.ts";
 
 const MONGODB_URI = process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017";
 const MONGODB_DB = process.env.MONGODB_DB ?? "taraoke";
@@ -193,7 +194,7 @@ songsRouter.get("/:id", async (req, res) => {
 });
 
 // Creates the song's details. Its files are uploaded next, one PUT each.
-songsRouter.post("/", express.json({ limit: "20mb" }), async (req, res) => {
+songsRouter.post("/", localOnly, express.json({ limit: "20mb" }), async (req, res) => {
 	try {
 		// The schema drops unknown fields and checks the rest.
 		const song = await SongModel.create({ ...(req.body as Partial<SongRecord>), cover: undefined, files: [] });
@@ -204,7 +205,7 @@ songsRouter.post("/", express.json({ limit: "20mb" }), async (req, res) => {
 	}
 });
 
-songsRouter.patch("/:id", express.json({ limit: "20mb" }), async (req, res) => {
+songsRouter.patch("/:id", localOnly, express.json({ limit: "20mb" }), async (req, res) => {
 	const body = req.body as SongUpdate;
 	const update: SongUpdate = {};
 	for (const key of ["title", "artist", "lrc", "notes", "notesVersion"] as const) {
@@ -222,7 +223,7 @@ songsRouter.patch("/:id", express.json({ limit: "20mb" }), async (req, res) => {
 	}
 });
 
-songsRouter.delete("/:id", async (req, res) => {
+songsRouter.delete("/:id", localOnly, async (req: Request<{ id: string }>, res) => {
 	try {
 		await SongModel.deleteOne({ id: req.params.id });
 		await deleteFiles(req.params.id);
@@ -233,7 +234,7 @@ songsRouter.delete("/:id", async (req, res) => {
 });
 
 // Body: the file itself, streamed straight into GridFS.
-songsRouter.put("/:id/files/:kind", async (req: Request<{ id: string; kind: string }>, res) => {
+songsRouter.put("/:id/files/:kind", localOnly, async (req: Request<{ id: string; kind: string }>, res) => {
 	const { id, kind } = req.params;
 	if (!isKind(kind)) {
 		res.status(400).json({ error: `Unknown file kind "${kind}"` });

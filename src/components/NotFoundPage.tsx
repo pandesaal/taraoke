@@ -1,6 +1,7 @@
 import { BookOpen, ListPlus } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { primaryButton, secondaryButton } from "./styles";
+import { CAN_EDIT_SONGS } from "../lib/songAdmin";
 
 /** Shown for any URL that isn't a page, under the site navigation. */
 export function NotFoundPage() {
@@ -21,10 +22,12 @@ export function NotFoundPage() {
 					<BookOpen size={18} />
 					Go to the songbook
 				</Link>
-				<Link to="/solo/upload" className={`${secondaryButton} px-7 py-3`}>
-					<ListPlus size={18} />
-					Add a song
-				</Link>
+				{CAN_EDIT_SONGS && (
+					<Link to="/solo/upload" className={`${secondaryButton} px-7 py-3`}>
+						<ListPlus size={18} />
+						Add a song
+					</Link>
+				)}
 			</div>
 		</main>
 	);

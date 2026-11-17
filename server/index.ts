@@ -7,6 +7,7 @@ import express from "express";
 import { Server } from "socket.io";
 import type { ClientToServerEvents, ServerToClientEvents } from "../shared/events.ts";
 import { attachLobby } from "./lobby.ts";
+import { localOnly } from "./localOnly.ts";
 import { connectSongs, songsRouter } from "./songs.ts";
 import { prepareWhisper, transcribeToLrc } from "./transcribe.ts";
 
@@ -24,7 +25,7 @@ app.get("/health", (_req, res) => {
 });
 
 // Body: the isolated vocals as a WAV file. Responds with LRC lyrics.
-app.post("/api/transcribe", express.raw({ type: "audio/wav", limit: "100mb" }), async (req, res) => {
+app.post("/api/transcribe", localOnly, express.raw({ type: "audio/wav", limit: "100mb" }), async (req, res) => {
 	if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
 		res.status(400).json({ error: "Send the vocals as an audio/wav request body." });
 		return;

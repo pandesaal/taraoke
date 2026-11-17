@@ -9,6 +9,7 @@ import { deleteSong, listSongs, updateSong, type StoredSong } from "../../songs/
 import { KaraokeStage } from "../stage/KaraokeStage";
 import { LyricsEditor } from "./LyricsEditor";
 import { useSongPlayer } from "./useSongPlayer";
+import { CAN_EDIT_SONGS } from "../../lib/songAdmin";
 
 /** Offers to move songs saved in this browser by older versions of the app into the songbook. */
 function BrowserSongsNotice({ onMoved }: { onMoved: () => void }) {
@@ -155,11 +156,13 @@ export function SongbookPage() {
 				<div
 					className={`${panel} flex flex-col items-center gap-4 p-10 text-center text-white/50`}>
 					<Music size={32} className="text-orange" />
-					No songs yet. Add a music video to make your first one.
-					<Link to="/solo/upload" className={primaryButton}>
-						<ListPlus size={18} />
-						Add a song
-					</Link>
+					No songs yet.
+					{CAN_EDIT_SONGS && (
+						<Link to="/solo/upload" className={primaryButton}>
+							<ListPlus size={18} />
+							Add a song
+						</Link>
+					)}
 				</div>
 			) : shown.length === 0 ? (
 				<p className="px-2 text-white/50">No songs match "{query}".</p>
@@ -184,14 +187,16 @@ export function SongbookPage() {
 									{new Date(song.createdAt).toLocaleDateString()}
 								</p>
 							</div>
-							<button
-								type="button"
-								onClick={() => !isDemoSong(song) && setEditing(song)}
-								aria-label={`Edit lyrics of ${song.title}`}
-								title="Edit lyrics"
-								className="cursor-pointer rounded-full p-2 text-orange transition hover:bg-orange/10">
-								<ListMusic size={22} strokeWidth={2.5} />
-							</button>
+							{CAN_EDIT_SONGS && (
+								<button
+									type="button"
+									onClick={() => !isDemoSong(song) && setEditing(song)}
+									aria-label={`Edit lyrics of ${song.title}`}
+									title="Edit lyrics"
+									className="cursor-pointer rounded-full p-2 text-orange transition hover:bg-orange/10">
+									<ListMusic size={22} strokeWidth={2.5} />
+								</button>
+							)}
 							<button
 								type="button"
 								onClick={() => {
@@ -210,14 +215,16 @@ export function SongbookPage() {
 									<Play size={20} fill="currentColor" className="translate-x-px" />
 								)}
 							</button>
-							<button
-								type="button"
-								onClick={() => !isDemoSong(song) && void remove(song)}
-								aria-label={`Delete ${song.title}`}
-								title="Delete"
-								className="cursor-pointer rounded-full p-1.5 text-white/40 transition hover:text-pink sm:p-2">
-								<Trash2 size={18} />
-							</button>
+							{CAN_EDIT_SONGS && (
+								<button
+									type="button"
+									onClick={() => !isDemoSong(song) && void remove(song)}
+									aria-label={`Delete ${song.title}`}
+									title="Delete"
+									className="cursor-pointer rounded-full p-1.5 text-white/40 transition hover:text-pink sm:p-2">
+									<Trash2 size={18} />
+								</button>
+							)}
 						</li>
 					))}
 				</ul>
