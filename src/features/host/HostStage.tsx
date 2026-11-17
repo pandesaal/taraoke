@@ -1,7 +1,7 @@
 // The Host Display's karaoke stage.
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { Crown, Loader2, Play, SkipForward, Volume2 } from "lucide-react";
-import type { PlaybackStatus, QueueItem, RoomState, SingerUpdate } from "../../../shared/events";
+import { keyShift, type PlaybackStatus, type QueueItem, type RoomState, type SingerUpdate } from "../../../shared/events";
 import { primaryButton } from "../../components/styles";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
 import { ensureNotes } from "../extraction/savedSongs";
@@ -11,8 +11,9 @@ import { LyricsDisplay } from "../lyrics/LyricsDisplay";
 import { setLyricProgress } from "../lyrics/lyricWipe";
 import { findCurrentLine, useLyrics } from "../lyrics/useLyrics";
 import { midiToFrequency } from "../pitch/notes";
+import { applyBgmEffects, bgmNeedsUnlock, unlockBgm } from "../playback/bgmEffects";
 import { useSongClock } from "../playback/useSongClock";
-import { isSung, lineProgress, notesForLyrics } from "../scoring/lyricNotes";
+import { isSung, lineProgress, notesForLyrics, shiftNotes } from "../scoring/lyricNotes";
 import { NoteLane, type LaneSinger } from "../scoring/NoteLane";
 import { createPitchTrail, type PitchTrail } from "../scoring/pitchTrail";
 import { createScorer } from "../scoring/score";
@@ -50,6 +51,8 @@ const SCOREBOARD_REFRESH_MS = 250;
 const SINGER_STALE_MS = 5000;
 // The team score counts up this long on the results.
 const REVEAL_MS = 2500;
+// How long to wait for Web Audio to start before asking for a click.
+const UNLOCK_CHECK_MS = 600;
 
 type LiveSinger = SingerUpdate & { receivedAt: number };
 
@@ -159,8 +162,15 @@ function SongStage({ item, song, room }: SongStageProps) {
 		play: playClock,
 		pause: pauseClock,
 		reset: resetClock,
+		setRate,
 	} = useSongClock();
-	const notes = useMemo(() => notesForLyrics(song.notes ?? [], lines), [song.notes, lines]);
+	// Key, tuning and speed only change between songs (the server enforces it).
+	const shift = keyShift(room.audio);
+	const speed = useRef(room.audio.speed);
+	useEffect(() => {
+		speed.current = room.audio.speed;
+	}, [room.audio.speed]);
+	const notes = useMemo(() => shiftNotes(notesForLyrics(song.notes ?? [], lines), shift), [song.notes, lines, shift]);
 	const parts = useParts(lines, room, item.id);
 	const leadInMs = useMemo(() => {
 		const first = lines.find(isSung);
@@ -207,7 +217,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 				status: next,
 				positionMs: getTimeMs(),
 				at: 0,
-				rate: 1,
+				rate: speed.current,
 				durationMs: Number.isFinite(duration) ? duration : null,
 				attempt: attempt.current,
 			});
@@ -244,6 +254,11 @@ function SongStage({ item, song, room }: SongStageProps) {
 		};
 	}, [song.bgmSrc, song.videoSrc, song.videoLoops]);
 
+	useEffect(() => {
+		const bgm = bgmRef.current;
+		if (bgm) applyBgmEffects(bgm, shift, room.audio.volume);
+	}, [shift, room.audio.volume]);
+
 	// Tell everyone once it's ready to start.
 	useEffect(() => {
 		if (status === "ready" && !resume) report("ready");
@@ -258,13 +273,22 @@ function SongStage({ item, song, room }: SongStageProps) {
 			videoRef.current?.play().catch(() => {});
 			bgmRef.current?.play().catch(onError);
 		}
+		// A key change routes the music through Web Audio, which may need a click to start.
+		const bgm = bgmRef.current;
+		void unlockBgm();
+		window.setTimeout(() => bgm && bgmNeedsUnlock(bgm) && setNeedsClick(true), UNLOCK_CHECK_MS);
 	}, [getTimeMs]);
 
 	const play = useCallback(() => {
+		setRate(speed.current);
+		if (bgmRef.current) {
+			bgmRef.current.preservesPitch = true;
+			bgmRef.current.playbackRate = speed.current;
+		}
 		playClock();
 		playMedia();
 		changeStatus("playing");
-	}, [playClock, playMedia, changeStatus]);
+	}, [setRate, playClock, playMedia, changeStatus]);
 
 	const pause = useCallback(() => {
 		pauseClock();
@@ -460,7 +484,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 						videoSeekStartedAt = performance.now();
 					} else {
 						const nudge = Math.max(-MAX_VIDEO_NUDGE, Math.min(MAX_VIDEO_NUDGE, -driftMs / 1000));
-						video.playbackRate = Math.abs(driftMs) < VIDEO_IN_SYNC_MS ? 1 : 1 + nudge;
+						video.playbackRate = speed.current * (Math.abs(driftMs) < VIDEO_IN_SYNC_MS ? 1 : 1 + nudge);
 					}
 				}
 			}
@@ -536,6 +560,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 					type="button"
 					onClick={() => {
 						setNeedsClick(false);
+						void unlockBgm();
 						playMedia();
 					}}
 					className="absolute inset-0 z-20 flex cursor-pointer flex-col items-center justify-center gap-3 bg-ink/80 text-xl backdrop-blur-sm">

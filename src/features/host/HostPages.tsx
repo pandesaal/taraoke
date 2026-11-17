@@ -10,6 +10,7 @@ import { useLobby } from "../lobby/useLobby";
 import { NowSinging, UpNext } from "../queue/QueueList";
 import { SongPicker } from "../queue/SongPicker";
 import { PartyStandings } from "../scores/Standings";
+import { AudioSettingsPanel } from "../audio/AudioSettings";
 
 const page = "mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6";
 
@@ -30,6 +31,16 @@ export function HostQueue() {
 			<NowSinging room={room} />
 			<UpNext room={room} />
 			<PartyStandings room={room} />
+		</main>
+	);
+}
+
+export function HostAudio() {
+	const { room } = useLobby();
+	if (!room) return null;
+	return (
+		<main className={page}>
+			<AudioSettingsPanel room={room} />
 		</main>
 	);
 }

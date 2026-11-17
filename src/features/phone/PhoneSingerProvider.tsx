@@ -7,7 +7,7 @@ import {
 	useState,
 	type ReactNode,
 } from "react";
-import type { SingerUpdate } from "../../../shared/events";
+import { keyShift, type SingerUpdate } from "../../../shared/events";
 import { playbackTimeMs } from "../../lib/serverClock";
 import { getSong, toPlayableSong } from "../../songs/library";
 import type { Song } from "../../songs/song";
@@ -18,7 +18,7 @@ import { SILENCE_THRESHOLD, type PitchListener } from "../pitch/pitchDetector";
 import { frequencyToMidi, midiToFrequency } from "../pitch/notes";
 import { usePitch } from "../pitch/usePitch";
 import { createLatencyEstimator } from "../scoring/latency";
-import { notesForLyrics } from "../scoring/lyricNotes";
+import { notesForLyrics, shiftNotes } from "../scoring/lyricNotes";
 import { createPitchTrail } from "../scoring/pitchTrail";
 import { createScorer } from "../scoring/score";
 import { useLobby, useSingerUpdates } from "../lobby/useLobby";
@@ -67,7 +67,8 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 
 	const song = item && loaded?.itemId === item.id ? loaded.song : null;
 	const lines = useLyrics(song?.lrc ?? "", song?.notes);
-	const notes = useMemo(() => notesForLyrics(song?.notes ?? [], lines), [song?.notes, lines]);
+	const shift = room ? keyShift(room.audio) : 0;
+	const notes = useMemo(() => shiftNotes(notesForLyrics(song?.notes ?? [], lines), shift), [song?.notes, lines, shift]);
 	const parts = useParts(lines, room, item?.id);
 	const inLineup = Boolean(me && room?.lineup?.queueItemId === item?.id && room?.lineup?.singers.includes(me.id));
 	// The lines this phone sings: its own verses and the chorus, or nothing if it sat the song out.

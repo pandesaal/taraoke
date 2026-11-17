@@ -165,7 +165,7 @@ function SecondScreen({ showVideo }: { showVideo: boolean }) {
 	const [currentLine, setCurrentLine] = useState(-1);
 	const [showNext, setShowNext] = useState(false);
 	const playing = playback?.status === "playing";
-	const videoRef = useFollowVideo(getTimeMs, playing, showVideo && !song?.videoLoops);
+	const videoRef = useFollowVideo(getTimeMs, playing, showVideo && !song?.videoLoops, playback?.rate);
 
 	// Follow the host's clock for the lyrics.
 	useEffect(() => {

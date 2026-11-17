@@ -2,6 +2,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import {
+	AUDIO_RANGE,
+	DEFAULT_AUDIO,
 	MAX_GUESTS,
 	REACTIONS,
 	type ClientToServerEvents,
@@ -172,6 +174,7 @@ export function attachLobby(io: LobbyServer) {
 					current: null,
 					playback: null,
 					lineup: null,
+					audio: { ...DEFAULT_AUDIO },
 					results: [],
 				},
 				tokens: new Map(),
@@ -285,6 +288,21 @@ export function attachLobby(io: LobbyServer) {
 			lineup.singers = lineup.singers.includes(target.id)
 				? lineup.singers.filter((id) => id !== target.id)
 				: [...lineup.singers, target.id];
+			broadcast(room);
+		});
+
+		socket.on("audio:settings", (settings) => {
+			if (!room || !settings) return;
+			const status = room.state.playback?.status;
+			// Changing the key or speed mid-song would throw everyone's score off.
+			const songOn = status === "playing" || status === "paused";
+			for (const key of Object.keys(AUDIO_RANGE) as (keyof typeof AUDIO_RANGE)[]) {
+				const value = Number(settings[key]);
+				if (settings[key] === undefined || !Number.isFinite(value) || (songOn && key !== "volume")) continue;
+				const { min, max, step } = AUDIO_RANGE[key];
+				// toFixed drops float noise like 0.8500000001.
+				room.state.audio[key] = Math.min(max, Math.max(min, Number((Math.round(value / step) * step).toFixed(4))));
+			}
 			broadcast(room);
 		});
 

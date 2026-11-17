@@ -1,7 +1,7 @@
 // A Pocket Mic during a party: Discover, Mic (center) and Queue tabs.
 import { useState } from "react";
 import { Link, Navigate, NavLink, Outlet } from "react-router";
-import { ListMusic, Mic, MicOff, Search, Share, WifiOff } from "lucide-react";
+import { ListMusic, Mic, MicOff, Search, Share, SlidersVertical, WifiOff } from "lucide-react";
 import logo from "../../assets/logo.png";
 import { Splash } from "../../components/Splash";
 import { primaryButton } from "../../components/styles";
@@ -12,6 +12,7 @@ import { useLobby } from "../lobby/useLobby";
 import { NowSinging, UpNext } from "../queue/QueueList";
 import { SongPicker } from "../queue/SongPicker";
 import { PartyStandings } from "../scores/Standings";
+import { AudioSettingsPanel } from "../audio/AudioSettings";
 import { PhoneSingerProvider } from "./PhoneSingerProvider";
 
 export function PhoneParty() {
@@ -36,6 +37,9 @@ export function PhoneParty() {
 							Singing as <span style={{ color: me.color }} className="font-bold [text-shadow:0_0_1px_rgb(0_0_0/0.5)]">{me.name}</span> · PIN {room.pin}
 						</p>
 					</div>
+					<Link to="/party/audio" aria-label="Audio settings" title="Audio settings" className="rounded-full p-2 text-orange hover:bg-orange/10">
+						<SlidersVertical size={20} />
+					</Link>
 					<button
 						type="button"
 						onClick={() => setLeaving(true)}
@@ -86,6 +90,16 @@ function TabBar() {
 				Queue
 			</NavLink>
 		</nav>
+	);
+}
+
+export function PhoneAudio() {
+	const { room } = useLobby();
+	if (!room) return null;
+	return (
+		<main className="p-4 [&_h1]:text-4xl">
+			<AudioSettingsPanel room={room} />
+		</main>
 	);
 }
 

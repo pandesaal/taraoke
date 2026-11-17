@@ -31,6 +31,7 @@ export const router = createBrowserRouter([
 					{ path: "discover", lazy: async () => ({ Component: (await import("./features/host/HostPages")).HostDiscover }) },
 					{ path: "queue", lazy: async () => ({ Component: (await import("./features/host/HostPages")).HostQueue }) },
 					{ path: "settings", lazy: async () => ({ Component: (await import("./features/host/HostPages")).HostSettings }) },
+					{ path: "audio", lazy: async () => ({ Component: (await import("./features/host/HostPages")).HostAudio }) },
 				],
 			},
 
@@ -44,6 +45,7 @@ export const router = createBrowserRouter([
 					{ index: true, lazy: async () => ({ Component: (await import("./features/phone/MicPage")).MicPage }) },
 					{ path: "discover", lazy: async () => ({ Component: (await import("./features/phone/PhoneParty")).PhoneDiscover }) },
 					{ path: "queue", lazy: async () => ({ Component: (await import("./features/phone/PhoneParty")).PhoneQueue }) },
+					{ path: "audio", lazy: async () => ({ Component: (await import("./features/phone/PhoneParty")).PhoneAudio }) },
 				],
 			},
 

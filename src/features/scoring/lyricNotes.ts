@@ -123,3 +123,8 @@ export function lineProgress(lines: Line[], notes: Note[], index: number, timeMs
 	const progress = total > 0 ? sung / total : (timeMs - startMs) / Math.min(endMs - startMs, DEFAULT_LINE_WIPE_MS);
 	return Math.min(1, Math.max(0, progress));
 }
+
+/** The notes moved by `semitones`, for a song played in another key. */
+export function shiftNotes(notes: Note[], semitones: number): Note[] {
+	return semitones === 0 ? notes : notes.map((note) => ({ ...note, midi: note.midi + semitones }));
+}

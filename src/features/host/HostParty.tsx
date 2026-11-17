@@ -274,14 +274,9 @@ function PlayerBar({
 					<NavLink to={`${BASE}/queue`} aria-label="Queue" title="Queue" className={icon}>
 						<List size={24} />
 					</NavLink>
-					<button
-						type="button"
-						disabled
-						aria-label="Audio settings (coming soon)"
-						title="Audio settings: coming soon"
-						className={icon}>
+					<NavLink to={`${BASE}/audio`} aria-label="Audio settings" title="Audio settings" className={icon}>
 						<SlidersVertical size={24} />
-					</button>
+					</NavLink>
 					<NavLink
 						to={`${BASE}/settings`}
 						aria-label="Party settings"

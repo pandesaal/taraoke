@@ -1,0 +1,99 @@
+// Volume, key and speed of the backing track. Anyone in the party can change them.
+import { useState } from "react";
+import { Lock, Minus, Plus } from "lucide-react";
+import { AUDIO_RANGE, DEFAULT_AUDIO, type AudioSettings, type RoomState } from "../../../shared/events";
+import { useLobby } from "../lobby/useLobby";
+
+type Key = keyof AudioSettings;
+
+const LABELS: Record<Key, { label: string; show: (value: number) => string }> = {
+	volume: { label: "Instrumental", show: (v) => `${Math.round(v * 100)}%` },
+	transpose: { label: "Transpose", show: (v) => (v > 0 ? `+${v}` : String(v)) },
+	tuning: { label: "Pitch", show: (v) => `${v} Hz` },
+	speed: { label: "Speed", show: (v) => `${Math.round(v * 100)}%` },
+};
+
+function SliderRow({ name, audio, disabled }: { name: Key; audio: AudioSettings; disabled: boolean }) {
+	const { socket } = useLobby();
+	const { min, max, step } = AUDIO_RANGE[name];
+	// Shown until the party's value moves off `base`, so quick taps build on each other.
+	const [pending, setPending] = useState<{ value: number; base: number } | null>(null);
+	const value = pending && pending.base === audio[name] ? pending.value : audio[name];
+	const set = (next: number) => {
+		const clamped = Number(Math.min(max, Math.max(min, next)).toFixed(4));
+		setPending({ value: clamped, base: audio[name] });
+		socket.emit("audio:settings", { [name]: clamped });
+	};
+	const button =
+		"flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 disabled:cursor-default disabled:opacity-30";
+	return (
+		<div className={`grid grid-cols-[6rem_1fr] items-center gap-3 ${disabled ? "opacity-50" : ""}`}>
+			<span className="text-sm">{LABELS[name].label}</span>
+			<div className="flex flex-col">
+				<span className="text-center text-xs text-white/70 tabular-nums">{LABELS[name].show(value)}</span>
+				<div className="flex items-center gap-1">
+					<button type="button" className={button} disabled={disabled || value <= min} onClick={() => set(value - step)} aria-label={`Lower ${LABELS[name].label}`}>
+						<Minus size={16} />
+					</button>
+					<input
+						type="range"
+						min={min}
+						max={max}
+						step={step}
+						value={value}
+						disabled={disabled}
+						onChange={(event) => set(Number(event.target.value))}
+						aria-label={LABELS[name].label}
+						className="h-1 w-full cursor-pointer accent-pink disabled:cursor-default"
+					/>
+					<button type="button" className={button} disabled={disabled || value >= max} onClick={() => set(value + step)} aria-label={`Raise ${LABELS[name].label}`}>
+						<Plus size={16} />
+					</button>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+export function AudioSettingsPanel({ room }: { room: RoomState }) {
+	const { socket } = useLobby();
+	const status = room.playback?.status;
+	// Changing the key or speed mid-song would throw everyone's score off.
+	const locked = status === "playing" || status === "paused";
+	const card = "flex flex-col gap-4 rounded-2xl bg-ink-700 p-5";
+
+	return (
+		<section className="flex flex-col gap-6">
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<h1 className="text-5xl">Audio Settings</h1>
+				<button
+					type="button"
+					onClick={() => socket.emit("audio:settings", locked ? { volume: DEFAULT_AUDIO.volume } : DEFAULT_AUDIO)}
+					className="cursor-pointer rounded-full bg-flame px-4 py-1.5 text-sm font-semibold transition hover:brightness-110">
+					Reset Settings
+				</button>
+			</div>
+			<div className="grid gap-6 md:grid-cols-2">
+				<div className="flex flex-col gap-2">
+					<h2 className="font-sans text-base font-semibold">Volume Controls</h2>
+					<div className={card}>
+						<SliderRow name="volume" audio={room.audio} disabled={false} />
+					</div>
+				</div>
+				<div className="flex flex-col gap-2">
+					<h2 className="font-sans text-base font-semibold">Instrumental Controls</h2>
+					<div className={card}>
+						<SliderRow name="transpose" audio={room.audio} disabled={locked} />
+						<SliderRow name="tuning" audio={room.audio} disabled={locked} />
+						<SliderRow name="speed" audio={room.audio} disabled={locked} />
+						{locked && (
+							<p className="flex items-center gap-2 text-sm text-white/60">
+								<Lock size={14} /> Key and speed can change between songs.
+							</p>
+						)}
+					</div>
+				</div>
+			</div>
+		</section>
+	);
+}

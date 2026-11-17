@@ -67,6 +67,31 @@ export interface Lineup {
 	singers: string[];
 }
 
+/** How the host plays the backing track. Anyone in the party can change it. */
+export interface AudioSettings {
+	/** Backing track volume, 0 to 1. */
+	volume: number;
+	/** Key change in semitones. */
+	transpose: number;
+	/** Tuning: the pitch of A4 in Hz (440 is standard). */
+	tuning: number;
+	/** Playback speed (1 is normal). */
+	speed: number;
+}
+
+export const DEFAULT_AUDIO: AudioSettings = { volume: 1, transpose: 0, tuning: 440, speed: 1 };
+export const AUDIO_RANGE = {
+	volume: { min: 0, max: 1, step: 0.05 },
+	transpose: { min: -6, max: 6, step: 1 },
+	tuning: { min: 430, max: 450, step: 1 },
+	speed: { min: 0.75, max: 1.25, step: 0.05 },
+} as const;
+
+/** Semitones the song is shifted by: the transpose plus the tuning. */
+export function keyShift(audio: AudioSettings) {
+	return audio.transpose + 12 * Math.log2(audio.tuning / 440);
+}
+
 export interface RoomState {
 	pin: string;
 	name: string;
@@ -81,6 +106,7 @@ export interface RoomState {
 	playback: Playback | null;
 	/** Who's singing the song on stage. */
 	lineup: Lineup | null;
+	audio: AudioSettings;
 	/** Finished songs, most recent last. */
 	results: SongResult[];
 }
@@ -153,6 +179,9 @@ export interface ClientToServerEvents {
 	"lineup:toggle": (playerId: string) => void;
 	/** Anyone, before the song starts: deals the verses in a new order. */
 	"lineup:shuffle": () => void;
+
+	/** Anyone. Key, tuning and speed only change while no song is playing. */
+	"audio:settings": (settings: Partial<AudioSettings>) => void;
 
 	/** Anyone: relayed to the host, which owns playback. */
 	"playback:command": (command: PlaybackCommand) => void;
