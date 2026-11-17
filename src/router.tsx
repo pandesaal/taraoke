@@ -35,6 +35,8 @@ export const router = createBrowserRouter([
 					{ path: "account", lazy: async () => ({ Component: (await import("./features/account/SignInPage")).SignInPage }) },
 					{ path: "profile", lazy: async () => ({ Component: (await import("./features/account/ProfilePage")).ProfilePage }) },
 					{ path: "profile/edit", lazy: async () => ({ Component: (await import("./features/account/EditProfilePage")).EditProfilePage }) },
+					{ path: "friends", lazy: async () => ({ Component: (await import("./features/friends/FriendsPage")).FriendsPage }) },
+					{ path: "u/:username", lazy: async () => ({ Component: (await import("./features/friends/UserProfilePage")).UserProfilePage }) },
 				],
 			},
 
@@ -52,6 +54,8 @@ export const router = createBrowserRouter([
 					{ path: "account", lazy: async () => ({ Component: (await import("./features/account/SignInPage")).SignInPage }) },
 					{ path: "profile", lazy: async () => ({ Component: (await import("./features/account/ProfilePage")).ProfilePage }) },
 					{ path: "profile/edit", lazy: async () => ({ Component: (await import("./features/account/EditProfilePage")).EditProfilePage }) },
+					{ path: "friends", lazy: async () => ({ Component: (await import("./features/friends/FriendsPage")).FriendsPage }) },
+					{ path: "u/:username", lazy: async () => ({ Component: (await import("./features/friends/UserProfilePage")).UserProfilePage }) },
 				],
 			},
 
@@ -85,6 +89,9 @@ export const router = createBrowserRouter([
 					{ path: "account", lazy: async () => ({ Component: (await import("./features/account/SignInPage")).SignInPage }) },
 					{ path: "profile", lazy: async () => ({ Component: (await import("./features/account/ProfilePage")).ProfilePage }) },
 					{ path: "profile/edit", lazy: async () => ({ Component: (await import("./features/account/EditProfilePage")).EditProfilePage }) },
+					{ path: "friends", lazy: async () => ({ Component: (await import("./features/friends/FriendsPage")).FriendsPage }) },
+					{ path: "u/:username", lazy: async () => ({ Component: (await import("./features/friends/UserProfilePage")).UserProfilePage }) },
+					{ path: "add/:code", lazy: async () => ({ Component: (await import("./features/friends/AddFriendPage")).AddFriendPage }) },
 				],
 			},
 

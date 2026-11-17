@@ -13,7 +13,35 @@ export interface Account {
 	premium: boolean;
 	/** Song ids. */
 	favorites: string[];
+	/** Short code (and QR) others can use to send a friend request. */
+	friendCode: string;
 }
+
+/** What anyone can see of an account. */
+export type PublicUser = Pick<Account, "id" | "username" | "displayName" | "avatar" | "avatarVersion">;
+
+/** How another account relates to you. */
+export type Relation = "self" | "friend" | "incoming" | "outgoing" | "none";
+
+export interface FriendsList {
+	friends: PublicUser[];
+	/** Requests waiting for your answer. */
+	incoming: PublicUser[];
+	/** Requests you sent. */
+	outgoing: PublicUser[];
+}
+
+export interface PublicProfile {
+	user: PublicUser;
+	relation: Relation;
+	friendsCount: number;
+	favorites: string[];
+	/** Friends (and you) only; null otherwise. Scores are 0 and hidden when the account is private. */
+	recent: HistoryEntry[] | null;
+	scoresHidden: boolean;
+}
+
+export const FRIEND_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
 
 /** A song an account sang in a party. */
 export interface HistoryEntry {

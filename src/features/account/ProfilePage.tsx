@@ -1,46 +1,25 @@
 // Your profile. Used under /profile, /host/party/profile and /party/profile.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Loader2, Pencil } from "lucide-react";
+import { Loader2, Pencil, Users } from "lucide-react";
 import type { HistoryEntry } from "../../../shared/accounts";
-import { SongCover } from "../../components/SongCover";
-import { primaryButton } from "../../components/styles";
+import { primaryButton, secondaryButton } from "../../components/styles";
 import { listSongs, type StoredSong } from "../../songs/library";
 import { Toggle } from "../lobby/ui";
 import { Avatar } from "./Avatar";
+import { SongRow } from "./SongRow";
+import { getFriends } from "../friends/friendsApi";
 import { useAccount } from "./useAccount";
 import { SERVER_URL } from "../../lib/serverUrl";
 
 const box = "min-h-40 rounded-2xl bg-ink-700 p-3";
 const empty = "p-2 text-white/50";
 
-function SongRow({
-	song,
-	hasCover,
-	index,
-	children,
-}: {
-	song: { songId: string; title: string; artist: string };
-	hasCover: boolean;
-	index: number;
-	children?: ReactNode;
-}) {
-	return (
-		<li className="flex items-center gap-3 rounded-xl p-2">
-			<SongCover songId={song.songId} hasCover={hasCover} colorIndex={index} iconSize={18} className="size-11 rounded-lg" />
-			<div className="min-w-0 flex-1">
-				<p className="truncate">{song.title}</p>
-				<p className="truncate text-sm text-white/50">{song.artist || "Unknown artist"}</p>
-			</div>
-			{children}
-		</li>
-	);
-}
-
 export function ProfilePage() {
 	const { account, signOut, update } = useAccount();
 	const [songs, setSongs] = useState<StoredSong[]>([]);
 	const [activity, setActivity] = useState<HistoryEntry[] | null>(null);
+	const [friends, setFriends] = useState<number | null>(null);
 	const accountId = account?.id;
 
 	useEffect(() => {
@@ -51,6 +30,7 @@ export function ProfilePage() {
 		fetch(`${SERVER_URL}/api/account/me/activity`, { credentials: "include" })
 			.then((r) => r.json())
 			.then((body) => setActivity(body.activity ?? []), () => setActivity([]));
+		getFriends().then((list) => setFriends(list.friends.length), () => {});
 	}, [accountId]);
 
 	if (account === undefined) return <Loader2 size={28} className="mx-auto mt-16 animate-spin text-white/50" />;
@@ -71,9 +51,17 @@ export function ProfilePage() {
 				<Avatar account={account} size={72} className="ring-2 ring-white/20" />
 				<div className="min-w-0 flex-1">
 					<h1 className="truncate text-4xl">{account.displayName}</h1>
-					<p className="text-white/60">@{account.username} · 0 friends</p>
+					<p className="text-white/60">
+						@{account.username} ·{" "}
+						<Link to="../friends" relative="path" className="hover:underline">
+							{friends ?? "…"} {friends === 1 ? "friend" : "friends"}
+						</Link>
+					</p>
 				</div>
 				<div className="flex items-center gap-3">
+					<Link to="../friends" relative="path" className={`${secondaryButton} px-4 py-1.5 text-sm`}>
+						<Users size={14} /> Friends
+					</Link>
 					<Link to="edit" className={`${primaryButton} px-4 py-1.5 text-sm`}>
 						<Pencil size={14} /> Edit Profile
 					</Link>

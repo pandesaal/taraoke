@@ -7,6 +7,7 @@ import express from "express";
 import { Server } from "socket.io";
 import type { ClientToServerEvents, ServerToClientEvents } from "../shared/events.ts";
 import { accountsRouter } from "./accounts.ts";
+import { friendsRouter } from "./friends.ts";
 import { attachLobby } from "./lobby.ts";
 import { localOnly } from "./localOnly.ts";
 import { connectSongs, songsRouter } from "./songs.ts";
@@ -40,6 +41,7 @@ app.post("/api/transcribe", localOnly, express.raw({ type: "audio/wav", limit: "
 });
 
 app.use("/api/songs", songsRouter);
+app.use("/api/account", friendsRouter);
 app.use("/api/account", accountsRouter);
 
 // Serves the built web app when there is one, so the app and server share one address.

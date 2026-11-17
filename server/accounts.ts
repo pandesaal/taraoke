@@ -37,13 +37,20 @@ const userSchema = new mongoose.Schema(
 		premium: { type: Boolean, default: false },
 		favorites: { type: [String], default: [] },
 		googleId: { type: String, index: { unique: true, sparse: true } },
+		friendCode: { type: String, index: { unique: true, sparse: true }, default: newFriendCode },
 	},
 	{ timestamps: true },
 );
 export const UserModel = mongoose.model("User", userSchema, "users");
-type UserDoc = InstanceType<typeof UserModel>;
+export type UserDoc = InstanceType<typeof UserModel>;
 
-function toAccount(user: UserDoc): Account {
+// No 0/O or 1/I, so codes read out loud or typed from a screen don't get mixed up.
+const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function newFriendCode() {
+	return Array.from(randomBytes(8), (b) => CODE_LETTERS[b % CODE_LETTERS.length]).join("");
+}
+
+export function toAccount(user: UserDoc): Account {
 	return {
 		id: user.id,
 		username: user.username,
@@ -53,6 +60,7 @@ function toAccount(user: UserDoc): Account {
 		private: user.private ?? false,
 		premium: user.premium ?? false,
 		favorites: user.favorites ?? [],
+		friendCode: user.friendCode ?? "",
 	};
 }
 
@@ -110,7 +118,7 @@ accountsRouter.use((_req, res, next) => {
 
 const fail = (res: Response, status: number, error: string) => res.status(status).json({ error });
 
-async function currentUser(req: Request) {
+export async function currentUser(req: Request) {
 	const id = sessionUserId(req.get("cookie"));
 	return id ? UserModel.findOne({ id }) : null;
 }
