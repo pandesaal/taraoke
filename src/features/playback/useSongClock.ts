@@ -1,10 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
-/**
- * Song playback time that lyrics, the background video and pitch frames all
- * follow. Runs on its own timer, and is kept on the backing track with `sync()`
- * while one plays. Negative before the music starts (a lead-in).
- */
+/** Song playback time that lyrics, the background video and pitch frames all follow. */
 export function useSongClock() {
 	const [playing, setPlaying] = useState(false);
 	const state = useRef({ startedAt: 0, offsetMs: 0, playing: false });
@@ -37,10 +33,7 @@ export function useSongClock() {
 		s.startedAt = performance.now();
 	}, []);
 
-	/**
-	 * Stops and rewinds to `startMs`: the start of the song, or before it (a
-	 * negative time) to give the singer a lead-in before the music starts.
-	 */
+	/** Stops and rewinds to `startMs` (negative for a lead-in). */
 	const reset = useCallback((startMs = 0) => {
 		state.current = { startedAt: 0, offsetMs: startMs, playing: false };
 		setPlaying(false);

@@ -1,5 +1,4 @@
 // Turns word-level timestamps from speech recognition into LRC lyrics.
-// Used by the transcription endpoint on the server.
 
 export interface TimedWord {
   text: string
@@ -14,8 +13,7 @@ const LINE_PAUSE_SECONDS = 0.6
 // Long phrases are split so a line fits on screen, preferably at a comma.
 const SPLIT_AT_COMMA_AFTER_WORDS = 5
 const MAX_WORDS_PER_LINE = 12
-// Gaps longer than this between sung lines get a blank lyric line, so the
-// screen clears during instrumental breaks.
+// Gaps longer than this between sung lines get a blank lyric line, so the screen clears during instrumental breaks.
 const BREAK_SECONDS = 4
 // How long a line stays on screen after its last word before a break clears it.
 const LINE_HOLD_SECONDS = 1

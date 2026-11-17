@@ -1,6 +1,4 @@
-// Playback commands from the Host Display's own controls. They go straight to
-// the stage on this page instead of out to the server and back, so pause and
-// play react at once. Commands from phones still arrive over the socket.
+// Playback commands from the Host Display's own controls.
 import type { PlaybackCommand } from "../../../shared/events";
 
 const target = new EventTarget();

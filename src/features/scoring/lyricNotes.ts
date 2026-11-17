@@ -1,6 +1,4 @@
-// Ties the reference notes to the lyrics: only notes sung while a lyric line is
-// on screen are shown and scored. Elsewhere (intros, instrumental breaks) the
-// vocal stem only has music bleed and ad-libs, which the singer can't follow.
+// Ties the reference notes to the lyrics: only notes sung while a lyric line is on screen are shown and scored.
 import type { Line } from "lrc-file-parser";
 import type { Note } from "./referenceNotes";
 
@@ -44,13 +42,7 @@ const MIN_LINE_MS = 1000;
 // Without notes to say when the singing ends, crowded lines at the end get this long each.
 const SPREAD_LINE_MS = 4000;
 
-/**
- * Spreads out runs of sung lines too close together to read, so they don't
- * flash past. Lyrics aligned to a video that cuts part of the song can end up
- * like this: the lines it doesn't have pile up on one spot. A run is spread
- * evenly until the next sung line, or at the end of the song, until the
- * singing ends.
- */
+/** Spreads out runs of sung lines too close together to read, so they don't flash past. */
 export function spreadCrowdedLines(lines: Line[], notes: Note[]): Line[] {
 	const spread = lines.map((line) => ({ ...line }));
 	const sung = spread.flatMap((line, i) => (isSung(line) ? [i] : []));
@@ -82,12 +74,7 @@ const PHRASE_GAP_MS = 150;
 // How much closer than a phrase start a mid-phrase note must be to win.
 const PHRASE_PREFERENCE_MS = 550;
 
-/**
- * Moves each sung line to start exactly when its singing does, as found in the
- * notes. Lyric timings come from LRCLIB (or Whisper) and are only roughly right;
- * the notes come straight from the video's vocals, so this makes lyrics and
- * note bars agree.
- */
+/** Moves each sung line to start exactly when its singing does, as found in the notes. */
 export function snapLinesToNotes(lines: Line[], notes: Note[]): Line[] {
 	if (notes.length === 0) return lines;
 	const snapped: Line[] = [];
@@ -117,10 +104,7 @@ export function snapLinesToNotes(lines: Line[], notes: Note[]): Line[] {
 // Without notes, a line wipes across in this long (or until the next line, if sooner).
 const DEFAULT_LINE_WIPE_MS = 4000;
 
-/**
- * How much of line `index` has been sung at `timeMs`, from 0 to 1, for the
- * karaoke wipe. Follows the line's notes, so the wipe pauses when the singing does.
- */
+/** How much of line `index` has been sung at `timeMs`, from 0 to 1, for the karaoke wipe. */
 export function lineProgress(lines: Line[], notes: Note[], index: number, timeMs: number): number {
 	const line = lines[index];
 	if (!line) return 0;

@@ -1,6 +1,4 @@
-// Compares the singer's live pitch (features/pitch) with the notes of the
-// original vocals (referenceNotes.ts), frame by frame. The final score is
-// shown at the end of the song.
+// Scores the singer's pitch against the original vocals' notes, frame by frame.
 import { frequencyToMidi } from "../pitch/notes";
 import type { Note } from "./referenceNotes";
 
@@ -12,27 +10,19 @@ export interface PitchFrame {
 
 // Singers come in a little early or late; a frame counts towards any note this close.
 const TIMING_TOLERANCE_MS = 300;
-// Within a semitone and a half of the note is a full hit, fading to nothing at
-// MISS_SEMITONES. Forgiving like a karaoke machine: reference notes are rounded,
-// and voices waver.
+// Within a semitone and a half of the note is a full hit, fading to nothing at MISS_SEMITONES.
 export const HIT_SEMITONES = 1.5;
 const MISS_SEMITONES = 2.5;
-// A note is full once this much of it is sung in tune. Nobody holds a note from
-// its very first to its very last millisecond (breaths, consonants, onsets).
+// A note is full once this much of it is sung in tune.
 const FULL_NOTE_RATIO = 0.6;
 // Frames further apart than this (e.g. after a pause) only count for this long.
 const MAX_FRAME_MS = 100;
 // A note counts as "hit" once this much of it was sung in tune.
 const NOTE_HIT_RATIO = 0.4;
-// Karaoke machines are generous: the shown score is the fraction of the song sung
-// in tune raised to this power, which lifts middling performances (half the song
-// in tune shows as 59) while a perfect one stays 100.
+// The in-tune fraction is raised to this power, so half in tune shows as 59.
 const SCORE_CURVE = 0.75;
 
-/**
- * Distance in semitones from `midi` to `target`, ignoring octaves: anyone may
- * sing an octave up or down, as on a karaoke machine.
- */
+/** Semitones from `midi` to `target`, ignoring octaves. */
 export function pitchDistance(midi: number, target: number) {
 	const diff = (((midi - target) % 12) + 12) % 12;
 	return Math.min(diff, 12 - diff);
@@ -77,10 +67,7 @@ export function firstNoteEndingAfter(notes: Note[], timeMs: number) {
 	return low;
 }
 
-/**
- * Scores singing against `notes`. With `scored`, only the notes it marks count:
- * the rest are neither credited nor held against the singer.
- */
+/** Scores singing against `notes`. */
 export function createScorer(notes: Note[], scored?: readonly boolean[]): Scorer {
 	const sungMs = new Float64Array(notes.length);
 	const counts = (i: number) => !scored || scored[i] === true;

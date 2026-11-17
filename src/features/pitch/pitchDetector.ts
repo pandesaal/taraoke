@@ -1,19 +1,16 @@
 import { frequencyToNote, type PitchReading } from "./notes";
 import { createYin } from "./yin";
 
-// YIN runs on audio downsampled to ~24 kHz. Voices carry no useful pitch
-// information above that, and it keeps the cost low enough for every frame.
+// YIN runs on audio downsampled to ~24 kHz.
 const TARGET_SAMPLE_RATE = 24000;
-// ~43 ms windows: two periods of the lowest note (MIN_FREQ), while keeping the
-// reading close to live.
+// ~43 ms windows: two periods of the lowest note (MIN_FREQ), while keeping the reading close to live.
 const WINDOW_LENGTH = 1024;
 // Below this RMS level the input is treated as silence.
 export const SILENCE_THRESHOLD = 0.01;
 // Bass singers rarely go below ~E2 (82 Hz) in pop songs; highest sopranos ~C6 (1047 Hz).
 const MIN_FREQ = 60;
 const MAX_FREQ = 1200;
-// The mic is band-limited to the singing range before detection: rumble below
-// and hiss above (a maxed-out mic gain with no auto gain is noisy) only confuse it.
+// The mic is band-limited to the singing range; rumble and hiss only confuse detection.
 const HIGH_PASS_HZ = 70;
 const LOW_PASS_HZ = 1000;
 
@@ -22,10 +19,7 @@ export type PitchListener = (reading: PitchReading | null, volume: number) => vo
 
 export interface PitchDetector {
 	stop(): void;
-	/**
-	 * How long after it is sung a sound shows up in a reading: the mic's input
-	 * latency plus half the analysis window. Estimated from what the browser reports.
-	 */
+	/** How long after it is sung a sound shows up in a reading: the mic's input latency plus half the analysis window. */
 	readonly inputLatencyMs: number;
 	/** How long after the browser plays audio it comes out of the speakers, as reported. */
 	readonly outputLatencyMs: number;
@@ -41,8 +35,7 @@ function rms(buffer: Float32Array) {
 	return Math.sqrt(sum / buffer.length);
 }
 
-// Averaging each group of samples doubles as a crude low-pass filter, which
-// prevents high harmonics from aliasing into the downsampled signal.
+// Averaging samples also low-passes, so harmonics don't alias when downsampling.
 function downsample(input: Float32Array, factor: number, output: Float32Array) {
 	for (let i = 0; i < output.length; i++) {
 		let sum = 0;
@@ -51,10 +44,7 @@ function downsample(input: Float32Array, factor: number, output: Float32Array) {
 	}
 }
 
-/**
- * Asks for mic permission and starts reporting the singer's pitch to `onReading`.
- * Rejects with a DOMException (e.g. NotAllowedError) if the mic is unavailable.
- */
+/** Asks for mic permission and starts reporting the singer's pitch to `onReading`. */
 export async function startPitchDetector(onReading: PitchListener): Promise<PitchDetector> {
 	const stream = await navigator.mediaDevices.getUserMedia({
 		audio: {
@@ -65,8 +55,7 @@ export async function startPitchDetector(onReading: PitchListener): Promise<Pitc
 		},
 	});
 	const context = new AudioContext();
-	// Created after the permission prompt, by which time the click that started it
-	// may no longer count as a user gesture. A suspended context hears only silence.
+	// Created after the permission prompt, by which time the click that started it may no longer count as a user gesture.
 	if (context.state === "suspended") await context.resume();
 	const factor = Math.max(1, Math.round(context.sampleRate / TARGET_SAMPLE_RATE));
 	const rawLength = WINDOW_LENGTH * factor;
@@ -79,8 +68,7 @@ export async function startPitchDetector(onReading: PitchListener): Promise<Pitc
 
 	const detect = createYin(WINDOW_LENGTH, { sampleRate: context.sampleRate / factor, minFreq: MIN_FREQ, maxFreq: MAX_FREQ });
 	const buffer = new Float32Array(analyser.fftSize);
-	// The analyser buffer is ordered oldest to newest; only analyse the newest
-	// samples so the reading isn't lagging behind the singer.
+	// Only the newest samples are analysed, so the reading keeps up with the singer.
 	const recent = buffer.subarray(buffer.length - rawLength);
 	const downsampled = new Float32Array(WINDOW_LENGTH);
 

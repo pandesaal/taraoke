@@ -1,5 +1,4 @@
 // Songs in the songbook, as the server's /api/songs routes send and take them.
-// The media files are stored separately and fetched from /api/songs/:id/files/:kind.
 
 export const SONG_FILE_KINDS = ["video", "bgm", "vocals"] as const;
 /** video: the uploaded file (a music video, or just audio such as an MP3). bgm: backing track. vocals: isolated vocals. */
@@ -29,10 +28,7 @@ export interface SongRecord {
 	/** MIME type and name of the uploaded file, to tell audio-only uploads from videos. */
 	videoType: string;
 	videoName: string;
-	/**
-	 * Album cover, found on iTunes and served as the "cover" file. "none": looked up,
-	 * nothing matched. Missing: not looked up yet (the server does it in the background).
-	 */
+	/** Album cover, found on iTunes and served as the "cover" file. */
 	cover?: "itunes" | "none";
 	/** Which files have finished uploading. A song is only listed once all of them have. */
 	files: SongFileKind[];

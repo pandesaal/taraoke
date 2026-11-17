@@ -1,10 +1,4 @@
 // Transcribes sung vocals into time-synced lyrics with whisper.cpp.
-//
-// nodejs-whisper downloads the model and compiles whisper.cpp. Its
-// nodewhisper() wrapper isn't used to run it, because it can't turn on DTW
-// timestamps (without them every word is placed up to a few seconds off),
-// passes --split-on-word incorrectly, and changes the server's working
-// directory. whisper-cli is run directly instead.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

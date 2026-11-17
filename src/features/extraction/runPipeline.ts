@@ -1,11 +1,4 @@
-// Video → karaoke-ready song:
-//   1. Extract the audio from the video (FFmpeg)
-//   2. Separate vocals from the backing track (HT-Demucs), while looking up
-//      the song's synced lyrics on LRCLIB
-//   3. Lyrics: align the LRCLIB (studio track) timings to the video's vocals, or, when
-//      the song isn't listed, transcribe the vocals on the server (whisper.cpp)
-//   4. Find the notes sung in the vocals, for pitch scoring
-//   5. Encode the backing track and vocals to MP3 (FFmpeg)
+// Video → karaoke song: audio, vocal separation, lyrics, notes, then MP3s.
 import type { Note } from "../scoring/referenceNotes";
 import { encodeMp3, extractAudio } from "./extractAudio";
 import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
@@ -109,8 +102,7 @@ export async function runPipeline(
 
 	const vocalsMono = toMono(stems.vocals);
 
-	// Lyrics, notes and MP3 encoding run at the same time: lyrics and notes in the
-	// ML worker or on the server, encoding in FFmpeg's worker.
+	// Lyrics, notes and MP3 encoding run in parallel.
 	const lyrics = (async (): Promise<Pick<PipelineResult, "lrc" | "lyricsSource">> => {
 		// The version of the lyrics whose timing fits the vocals best.
 		const best = bestAlignedLyrics(await lookup, vocalsMono, stems.vocals.sampleRate);

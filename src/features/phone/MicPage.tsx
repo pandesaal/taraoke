@@ -1,5 +1,4 @@
-// The Pocket Mic's main tab: the mic switch, your score, and (unless hidden) a
-// second screen with the video, notes, lyrics and scoreboard.
+// The Pocket Mic's main tab: mic switch, score, and the optional second screen.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Eye, EyeOff, Film, Loader2, Pause, Play, SkipForward, TriangleAlert } from "lucide-react";

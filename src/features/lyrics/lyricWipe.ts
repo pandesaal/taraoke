@@ -1,12 +1,6 @@
-// Drives the karaoke wipe on the lyric being sung (see LyricsDisplay and the
-// lyric-word utility in index.css). Called every frame, so it updates styles
-// directly instead of re-rendering.
+// Drives the karaoke wipe on the lyric being sung (see LyricsDisplay and the lyric-word utility in index.css).
 
-/**
- * Fills the first `progress` (0 to 1) of the lyric in `container`, word by word in
- * reading order, so a lyric that wraps fills its first line before the second.
- * Progress is shared out by characters, so longer words take longer to fill.
- */
+/** Fills the first `progress` (0 to 1) of the lyric, word by word. */
 export function setLyricProgress(container: HTMLElement | null, progress: number) {
 	if (!container) return;
 	const words = container.querySelectorAll<HTMLElement>("[data-lyric-word]");

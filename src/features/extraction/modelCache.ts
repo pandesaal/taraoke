@@ -2,10 +2,7 @@ import type { ProgressCallback } from "./types";
 
 const CACHE_NAME = "taraoke-models";
 
-/**
- * Downloads a model file, reporting progress, and keeps it in the browser's
- * Cache Storage so later runs don't download it again.
- */
+/** Downloads a model with progress, cached in Cache Storage. */
 export async function fetchModel(url: string, onProgress?: ProgressCallback): Promise<ArrayBuffer> {
 	const cache = await caches.open(CACHE_NAME);
 	const cached = await cache.match(url);

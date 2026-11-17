@@ -8,8 +8,7 @@ const PAST_MS = 1500;
 const FUTURE_MS = 4500;
 // Semitones of empty space above and below the song's range.
 const RANGE_PADDING = 3;
-// The line moves to another octave once the singer is more than this many semitones
-// from the note. A little over half an octave, so it doesn't flip back and forth.
+// The line moves to another octave once the singer is more than this many semitones from the note.
 const OCTAVE_HYSTERESIS = 7;
 // Line segments with a longer gap than this between readings are broken.
 const MAX_LINE_GAP_MS = 150;

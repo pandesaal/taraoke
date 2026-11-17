@@ -107,7 +107,6 @@ export function UploadPage() {
 				(progress) => updateStep({ step: "save", status: "active", progress }),
 			);
 			// Done: the step list has served its purpose, so swap it for the "added" banner.
-			// (After an error it stays, to show which step failed.)
 			setSteps({});
 			setAdded(saved);
 			setFile(null);

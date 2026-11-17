@@ -1,5 +1,4 @@
-// The app's pages. Navigation happens in the browser (no full page reloads), so
-// the header stays put and pages switch instantly once their code has loaded.
+// The app's pages.
 import { createBrowserRouter, Navigate } from "react-router";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { RootLayout } from "./components/RootLayout";
@@ -15,7 +14,6 @@ export const router = createBrowserRouter([
 		path: "/",
 		Component: RootLayout,
 		// Only shown on the very first load, while a lazily loaded page's code downloads.
-		// Later navigations keep the current page on screen until the next one is ready.
 		HydrateFallback: Splash,
 		children: [
 			// "How will you be playing?" (or straight on to the role picked last time).
@@ -54,8 +52,7 @@ export const router = createBrowserRouter([
 				path: "solo",
 				Component: SiteLayout,
 				children: [
-					// The songbook and upload pages pull in the processing pipeline, which is
-					// large, so their code is only downloaded when they're first opened.
+					// Lazy-loaded: these pages pull in the large processing pipeline.
 					{
 						index: true,
 						lazy: async () => ({ Component: (await import("./features/songbook/SongbookPage")).SongbookPage }),

@@ -1,7 +1,4 @@
-// A Pocket Mic's singing: follows the host's playback, detects the singer's
-// pitch, scores it against the song's notes and sends live updates (and a
-// final score) to the party. Lives above the phone's tabs, so the mic keeps
-// working while the singer browses songs or the queue.
+// A Pocket Mic's singing: follows playback, scores the singer's pitch and sends updates.
 import {
 	useCallback,
 	useEffect,
@@ -53,7 +50,6 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 	const [showVideo, setShowVideo] = useState(true);
 
 	// The song loads once the host has it ready (with up-to-date notes).
-	// Keyed on the ids: the room state (and so `item`) is a new object on every update.
 	const itemId = item?.id;
 	const songId = item?.songId;
 	const songReady = Boolean(playback && playback.status !== "loading");
@@ -74,14 +70,12 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 	const notes = useMemo(() => notesForLyrics(song?.notes ?? [], lines), [song?.notes, lines]);
 	const parts = useParts(lines, room, item?.id);
 	const inLineup = Boolean(me && room?.lineup?.queueItemId === item?.id && room?.lineup?.singers.includes(me.id));
-	// The lines this phone sings: its own verses and the chorus, or nothing if it sat
-	// the song out. Null (no lineup) means every line, like singing solo.
+	// The lines this phone sings: its own verses and the chorus, or nothing if it sat the song out.
 	const myLines = useMemo(
 		() => (parts ? parts.map((part) => inLineup && (part === ALL || part === me?.id)) : null),
 		[parts, inLineup, me?.id],
 	);
-	// Only notes in your own lines count: singing along to someone else's verse is
-	// ignored, not held against you.
+	// Only notes in your own lines count: singing along to someone else's verse is ignored, not held against you.
 	const scorer = useMemo(() => {
 		const scored = myLines && notes.map((note) => myLines[Math.max(0, findCurrentLine(lines, note.startMs))] === true);
 		return createScorer(notes, scored ?? undefined);
@@ -112,8 +106,7 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		finalSent: false,
 	});
 
-	// A new song (or none), or the same song restarted: start fresh. A song that was
-	// skipped first gets the score so far; a restarted one is simply sung again.
+	// A new song (or none), or the same song restarted: start fresh.
 	const songItemId = song ? item?.id ?? "" : "";
 	const attempt = playback?.attempt ?? 0;
 	// Changes whenever this phone's score should start over.

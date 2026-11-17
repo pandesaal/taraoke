@@ -1,6 +1,4 @@
 // Turns the isolated vocal stem into the notes the singer is scored against.
-// Pitch is tracked with YIN every HOP_MS, then steady stretches of pitch are
-// grouped into notes, like the note bars on a karaoke machine.
 import { frequencyToMidi } from "../pitch/notes";
 import { createYin } from "../pitch/yin";
 
@@ -18,25 +16,21 @@ const TARGET_SAMPLE_RATE = 11025;
 const HOP_MS = 20;
 // ~46 ms windows, long enough for two periods of the lowest note (MIN_FREQ).
 const WINDOW_LENGTH = 512;
-// YIN takes the first period whose dip is below YIN_THRESHOLD; for breathy frames
-// with no such dip it falls back to the deepest dip, if it's below YIN_FALLBACK.
+// YIN takes the first dip below YIN_THRESHOLD, else the deepest one below YIN_FALLBACK.
 const YIN_THRESHOLD = 0.15;
 const YIN_FALLBACK = 0.35;
-// Singing is anything louder than this fraction of the song's loud parts, so soft
-// passages count while the faint music bleed Demucs leaves behind doesn't.
+// Singing is louder than this fraction of the loud parts, which ignores Demucs bleed.
 const RELATIVE_SILENCE = 0.08;
 const MIN_SILENCE = 0.002;
 const MIN_FREQ = 65;
 const MAX_FREQ = 1100;
-// A new note starts once the pitch stays this far from the current note for
-// NOTE_CHANGE_FRAMES frames. Vibrato and scoops swing less, or more briefly.
+// A new note starts once the pitch stays this far from the current note for NOTE_CHANGE_FRAMES frames.
 const NOTE_CHANGE_SEMITONES = 0.9;
 const NOTE_CHANGE_FRAMES = 3;
 // Consonants and breaths inside a note don't end it.
 const MAX_GAP_MS = 120;
 const MIN_NOTE_MS = 80;
-// Notes this close together are joined end to start, so the bars of a phrase
-// read as continuous (as on a karaoke machine) instead of broken up by consonants.
+// Notes this close are joined, so a phrase reads as one continuous bar.
 const BRIDGE_GAP_MS = 160;
 
 function downsample(input: Float32Array, factor: number): Float32Array {

@@ -1,7 +1,4 @@
-// The Host Display's karaoke stage. Plays the song on stage (video + backing
-// track), owns its playback and reports it to the server, which everyone else
-// follows. The host takes no mic input: singers' phones send their pitch and
-// scores, shown here as the scoreboard (Versus) or one team score (Normal).
+// The Host Display's karaoke stage.
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { Crown, Loader2, Play, SkipForward, Volume2 } from "lucide-react";
 import type { PlaybackStatus, QueueItem, RoomState, SingerUpdate } from "../../../shared/events";
@@ -38,8 +35,7 @@ const COUNTDOWN_MS = 3000;
 const SILENT_SONG_TAIL_MS = 4000;
 // Playback is re-reported this often while playing, so devices correct any drift.
 const HEARTBEAT_MS = 2000;
-// Once a song is ready, "Who's singing?" stays up this long, then the song starts
-// on its own unless someone starts it sooner.
+// "Who's singing?" stays up this long, then the song starts on its own.
 const AUTO_START_S = 15;
 // The results stay up this long before the next song comes on.
 const RESULTS_MS = 12_000;

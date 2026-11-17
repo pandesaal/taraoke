@@ -1,7 +1,4 @@
-// Splits a song's lyrics into parts for the singers in the lineup: verses are
-// dealt to the singers in the lineup's (shuffled) order, and the chorus (lines that come
-// back later in the song) goes to everyone. Every device works this out from
-// the same lineup, so the host and the phones agree on who sings what.
+// Deals the verses to the lineup's singers in order; the chorus goes to everyone.
 import type { Lineup } from "../../../shared/events";
 
 /** A part sung by everyone (the chorus). */
@@ -17,8 +14,7 @@ interface LyricLine {
 
 // A pause this long between sung lines (an instrumental break) starts a new verse.
 const VERSE_GAP_MS = 12_000;
-// Longer stretches of lyrics are split into verses of up to this many lines, so
-// one singer doesn't get half the song.
+// Longer stretches of lyrics are split into verses of up to this many lines, so one singer doesn't get half the song.
 const MAX_VERSE_LINES = 4;
 
 const isSung = (line: LyricLine) => /[\p{L}\p{N}]/u.test(line.text);
@@ -35,10 +31,7 @@ function alike(a: string, b: string) {
 	return short.length >= ALIKE_MIN_CHARS && short.length >= long.length * ALIKE_MIN_SHARE && long.includes(short);
 }
 
-/**
- * Splits the sung lines (by index) into runs of verse or chorus: a run ends at a
- * blank line, a long pause, or where the song goes between verse and chorus.
- */
+/** Splits sung lines into verse/chorus runs at blank lines, long pauses and verse-chorus changes. */
 function runs(lines: LyricLine[], chorusLine: (i: number) => boolean) {
 	const all: { chorus: boolean; lines: number[] }[] = [];
 	let current: { chorus: boolean; lines: number[] } | null = null;

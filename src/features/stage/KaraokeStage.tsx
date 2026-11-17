@@ -18,20 +18,15 @@ import BackButton from "../../components/BackButton";
 import { overlayIconButton, primaryButton } from "../../components/styles";
 import logo from "../../assets/logo.png";
 
-// The video is nudged faster or slower to stay this close to the music, and
-// jumps when it's further off than VIDEO_SEEK_MS (aiming ahead by as long as the
-// last jump took, since it stalls while it loads).
+// The video is nudged to stay this close to the music, and seeks past VIDEO_SEEK_MS.
 const VIDEO_IN_SYNC_MS = 40;
 const VIDEO_SEEK_MS = 300;
 const MAX_VIDEO_NUDGE = 0.1;
-// The clock follows the backing track once they're further apart than this. Audio
-// starts a little after play() and can stall to buffer; what's heard is the truth.
+// The clock follows the backing track once they're further apart than this.
 const CLOCK_SYNC_MS = 40;
 // The loading spinner only shows for stalls longer than this, not the moment audio takes to start.
 const SHOW_BUFFERING_AFTER_MS = 400;
-// Before the singing starts (and after long breaks), the first line shows this
-// long before it's sung, with a countdown. Songs whose singing starts sooner get
-// a lead-in of silence first, so there's always time to get ready.
+// Before the singing starts (and after long breaks), the first line shows this long before it's sung, with a countdown.
 const COUNTDOWN_MS = 3000;
 // Assumed until the mic reports its latency: speaker plus mic delay.
 const DEFAULT_INPUT_LATENCY_MS = 40;
@@ -117,8 +112,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		};
 	}, []);
 
-	// The song can only start once its music and video are loaded, so the video
-	// isn't still loading (and out of sync) while the singer starts.
+	// Only start once the music and video are loaded, so they start in sync.
 	useEffect(() => {
 		const media = [bgmRef.current, song.videoLoops ? null : videoRef.current].filter(
 			(element): element is HTMLMediaElement => element !== null,
@@ -172,8 +166,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 			let timeMs = getTimeMs();
 			const bgm = bgmRef.current;
 			if (bgm && timeMs >= 0) {
-				// The backing track is what's heard, so the clock follows it. While it starts
-				// or buffers, the clock waits for it instead of running ahead.
+				// The backing track is what's heard, so the clock follows it.
 				if (bgm.paused && !bgm.ended) void bgm.play().catch(() => {});
 				const musicMs = bgm.currentTime * 1000;
 				const advancing =
@@ -218,8 +211,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 				`${Number.isFinite(songMs) ? (100 * Math.max(0, timeMs)) / songMs : 0}%`,
 			);
 
-			// The video follows the music, or the clock without a backing track. A looping
-			// background video just plays on its own.
+			// The video follows the music, or the clock without a backing track.
 			const video = song.videoLoops ? null : videoRef.current;
 			if (video && timeMs >= 0) {
 				if (video.paused && !video.ended) void video.play().catch(() => {});
@@ -246,8 +238,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 
 	const play = () => {
 		clock.play();
-		// Media starts from the click where it can (browsers require one for sound), or
-		// from the clock once a lead-in is over.
+		// Media starts from the click where it can (browsers require one for sound), or from the clock once a lead-in is over.
 		if (getTimeMs() >= 0) {
 			void videoRef.current?.play();
 			void bgmRef.current?.play();
@@ -283,8 +274,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		clock.reset(-leadInMs);
 		const bgm = bgmRef.current;
 		if (bgm && leadInMs > 0) {
-			// Plays (silently) and stops again within the click, so the browser lets the
-			// music start on its own once the lead-in is over.
+			// Play silently within the click, so the music may start on its own after the lead-in.
 			bgm.muted = true;
 			void bgm
 				.play()

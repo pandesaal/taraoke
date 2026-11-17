@@ -1,7 +1,4 @@
-// The songbook, stored in MongoDB so songs survive restarts and can be hosted
-// online (e.g. MongoDB Atlas). Song details go in the "songs" collection
-// (SongModel, through Mongoose); the video, backing track and vocals go in
-// GridFS ("songFiles"), since they're larger than the 16 MB a document can hold.
+// The songbook, stored in MongoDB so songs survive restarts and can be hosted online (e.g. MongoDB Atlas).
 import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -88,10 +85,7 @@ function bucket() {
 
 type StoredFile = mongoose.mongo.GridFSFile;
 
-// A hosted database is slow to stream from (over a second before the first byte
-// from Atlas, and players make several requests), so the song started late or
-// out of sync. Each file is copied to disk the first time it's played and served
-// from there after. A re-upload gets a new file ID, so copies never go stale.
+// Hosted databases are slow to stream from, so song files are cached on disk.
 const CACHE_DIR = process.env.SONG_CACHE_DIR ?? path.join(tmpdir(), "taraoke-song-cache");
 const fileLookups = new Map<string, StoredFile>();
 const copying = new Map<string, Promise<void>>();
@@ -202,7 +196,6 @@ songsRouter.get("/:id", async (req, res) => {
 songsRouter.post("/", express.json({ limit: "20mb" }), async (req, res) => {
 	try {
 		// The schema drops unknown fields and checks the rest.
-		// The cover is the server's to find (below), not the client's to set.
 		const song = await SongModel.create({ ...(req.body as Partial<SongRecord>), cover: undefined, files: [] });
 		res.status(201).json(song);
 		queueCoverLookup(song.id);
@@ -267,7 +260,6 @@ songsRouter.put("/:id/files/:kind", async (req: Request<{ id: string; kind: stri
 });
 
 // Supports Range requests, so videos can be seeked without downloading them whole.
-// Served from the disk copy once there is one (see cacheInBackground).
 songsRouter.get("/:id/files/:kind", async (req: Request<{ id: string; kind: string }>, res) => {
 	const { id, kind } = req.params;
 	if (!isStoredKind(kind)) {
@@ -281,8 +273,7 @@ songsRouter.get("/:id/files/:kind", async (req: Request<{ id: string; kind: stri
 			return;
 		}
 		const metadata = file.metadata as FileMetadata;
-		// The web app is cross-origin isolated (see vite.config.ts), so media from
-		// this server must opt in to being embedded there.
+		// The app is cross-origin isolated, so media must opt in to being embedded.
 		res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 		res.setHeader("Content-Type", metadata.contentType);
 		res.setHeader("Accept-Ranges", "bytes");
@@ -296,8 +287,7 @@ songsRouter.get("/:id/files/:kind", async (req: Request<{ id: string; kind: stri
 			});
 			return;
 		}
-		// The player asks for the files one at a time; copy them all now, so the video
-		// is ready by the time the song starts.
+		// The player asks for the files one at a time; copy them all now, so the video is ready by the time the song starts.
 		for (const other of SONG_FILE_KINDS) {
 			const sibling = other === kind ? file : await findFile(id, other);
 			if (sibling && !(await isCached(sibling))) cacheInBackground(sibling);

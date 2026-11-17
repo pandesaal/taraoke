@@ -82,11 +82,7 @@
 	}
 }
 
-/*
- * Karaoke wipe, one word at a time (see lyrics/lyricWipe.ts): the sung part of a
- * word (up to --sung) is filled with --word-color, the rest stays white. Wiping
- * word by word keeps the fill in reading order when a lyric wraps onto two lines.
- */
+/* Karaoke wipe (see lyricWipe.ts): each word fills with --word-color up to --sung. */
 @utility lyric-word {
 	background-image: linear-gradient(90deg, var(--word-color) var(--sung, 0%), white var(--sung, 0%));
 	background-clip: text;

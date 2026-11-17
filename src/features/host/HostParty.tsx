@@ -1,6 +1,4 @@
-// The Host Display during a party: header, the current page, and the player
-// bar. The stage stays mounted under every page so the music keeps playing
-// while someone browses songs or the queue on the big screen.
+// The Host Display during a party: header, the current page, and the player bar.
 import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import {

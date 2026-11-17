@@ -1,5 +1,4 @@
-// Shows the party-joining QR code on the Host Display (qrcode.react). It
-// encodes the join link, which phones open with their own camera app.
+// Shows the party-joining QR code on the Host Display (qrcode.react).
 import { QRCodeSVG } from "qrcode.react";
 import { TriangleAlert } from "lucide-react";
 import logo from "../../assets/logo.png";

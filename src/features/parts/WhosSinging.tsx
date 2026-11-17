@@ -1,5 +1,4 @@
-// "Who's singing?": picks the singers for the next song and shows the order
-// their verses are dealt in. Shown on the host before a song and on phones.
+// "Who's singing?": picks the singers for the next song and shows the order their verses are dealt in.
 import { Check, Shuffle } from "lucide-react";
 import type { Part } from "./parts";
 import { ALL } from "./parts";

@@ -1,5 +1,4 @@
-// A song's album cover (found on iTunes by the server, see server/covers.ts),
-// or a coloured music-note tile when it has none.
+// A song's album cover, or a coloured music-note tile when it has none.
 import { useState } from "react";
 import { Music } from "lucide-react";
 import { fileUrl } from "../songs/library";

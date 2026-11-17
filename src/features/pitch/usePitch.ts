@@ -3,11 +3,7 @@ import { startPitchDetector, type PitchDetector, type PitchListener } from "./pi
 
 export type MicStatus = "idle" | "requesting" | "listening" | "denied" | "error";
 
-/**
- * Runs pitch detection in the background. Readings go to `onReading` instead of
- * React state, so the component using this doesn't re-render every frame.
- * `start()` must be called from a user gesture (e.g. a click) for mic access.
- */
+/** Runs pitch detection in the background. */
 export function usePitch(onReading: PitchListener) {
 	const [status, setStatus] = useState<MicStatus>("idle");
 	const [error, setError] = useState<string | null>(null);

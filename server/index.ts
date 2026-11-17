@@ -14,8 +14,7 @@ const PORT = Number(process.env.PORT ?? 3001);
 
 const app = express();
 app.use(cors());
-// The web app may live on another address (VITE_SERVER_URL) and is cross-origin
-// isolated, which blocks other sites' images, video and audio unless they opt in.
+// The app may be on another origin (VITE_SERVER_URL) and is cross-origin isolated.
 app.use((_req, res, next) => {
 	res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 	next();
@@ -40,9 +39,7 @@ app.post("/api/transcribe", express.raw({ type: "audio/wav", limit: "100mb" }), 
 
 app.use("/api/songs", songsRouter);
 
-// The built web app (npm run build), when there is one: in production the app
-// and the server share one address, like the dev proxy does. Any other path is
-// a page the app draws itself (/join/123456 and so on), so it gets index.html.
+// Serves the built web app when there is one, so the app and server share one address.
 const WEB_APP = fileURLToPath(new URL("../dist", import.meta.url));
 if (existsSync(`${WEB_APP}/index.html`)) {
 	// Same as the dev server (vite.config.ts): lets vocal separation use several threads.

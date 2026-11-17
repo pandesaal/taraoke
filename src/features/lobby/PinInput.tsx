@@ -1,5 +1,4 @@
-// The party PIN as one box per digit. It's a single real input laid over the
-// boxes, so typing, backspace, pasting and the phone's code autofill all just work.
+// The party PIN as one box per digit.
 import { useState } from "react";
 
 export const PIN_LENGTH = 6;

@@ -2,10 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import logo from "../assets/logo.png";
 
-/**
- * White top bar with the logo and app name. Outside a party, tapping the app name
- * goes to the "How will you be playing?" screen; in one, pass `homeTo` to stay in it.
- */
+/** White top bar with the logo and app name. */
 export function BrandHeader({ children, homeTo = "/" }: { children?: ReactNode; homeTo?: string }) {
 	return (
 		<header className="relative z-30 bg-white text-ink shadow-lg shadow-black/20">

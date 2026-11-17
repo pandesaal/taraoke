@@ -6,10 +6,7 @@ export interface Song {
 	artist: string;
 	/** Background video. Leave undefined for a plain background. */
 	videoSrc?: string;
-	/**
-	 * True when the video is a looping background (see backgrounds.ts) rather than
-	 * the song's own music video, so it isn't kept in time with the song.
-	 */
+	/** The video is a looping background, so it isn't synced to the song. */
 	videoLoops?: boolean;
 	/** Backing track (music without vocals). Leave undefined for silence. */
 	bgmSrc?: string;

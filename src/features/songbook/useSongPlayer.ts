@@ -4,10 +4,7 @@ import type { Song } from "../../songs/song";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
 import { ensureNotes } from "../extraction/savedSongs";
 
-/**
- * Starts songs on the karaoke stage. Songs saved before the current note
- * extraction get their notes found first, which `onUpdated` is told about.
- */
+/** Starts songs on the karaoke stage. */
 export function useSongPlayer(onUpdated: (song: StoredSong) => void) {
 	const [playing, setPlaying] = useState<Song | null>(null);
 	/** ID of the song whose notes are being found, if any. */

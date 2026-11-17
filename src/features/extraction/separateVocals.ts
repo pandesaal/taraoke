@@ -1,11 +1,4 @@
-// Splits a song into vocals and a backing track (BGM) with HT-Demucs, run
-// locally via onnxruntime-web. Runs inside the pipeline worker.
-//
-// Runs on the GPU (WebGPU) when the browser has one, otherwise on every CPU core.
-//
-// Model: https://huggingface.co/adowu/htdemucs-onnx (MIT, from facebookresearch/demucs).
-// It takes raw 44.1 kHz stereo audio in 7.8 s segments and returns four stems:
-// drums, bass, other and vocals. The backing track is the sum of the first three.
+// Splits a song into vocals and a backing track (BGM) with HT-Demucs, run locally via onnxruntime-web.
 import * as ort from "onnxruntime-web";
 import { fetchModel } from "./modelCache";
 import type { ProgressCallback, StereoAudio } from "./types";
@@ -21,8 +14,7 @@ const VOCALS_STEM = 3;
 const STEM_COUNT = 4;
 
 ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ort.env.versions.web}/dist/`;
-// On the CPU, use every core but one (onnxruntime's default is at most 4). Only
-// takes effect when the page is cross-origin isolated; otherwise it's one thread.
+// On the CPU, use every core but one (onnxruntime's default is at most 4).
 ort.env.wasm.numThreads = Math.max(1, Math.min(16, (navigator.hardwareConcurrency || 4) - 1));
 
 export interface Stems {
@@ -30,19 +22,14 @@ export interface Stems {
 	backing: StereoAudio;
 }
 
-/**
- * Where the model runs. "gpu" uses WebGPU (Chrome, Edge, Safari 26+), usually
- * several times faster; "cpu" uses WebAssembly on every core. "auto" picks the
- * GPU when there is one and falls back to the CPU if the GPU fails.
- */
+/** Where the model runs. */
 export type Device = "gpu" | "cpu";
 export type DevicePreference = Device | "auto";
 
 const DEVICE_LABELS: Record<Device, string> = { gpu: "GPU", cpu: "CPU" };
 
 const sessions = new Map<Device, Promise<ort.InferenceSession>>();
-// Set once the GPU fails (unsupported operators, out of memory, bad output), so
-// later songs go straight to the CPU.
+// Set once the GPU fails (unsupported operators, out of memory, bad output), so later songs go straight to the CPU.
 let gpuFailed = false;
 
 async function hasGpu() {
@@ -57,14 +44,12 @@ async function hasGpu() {
 function getSession(device: Device, onDownload?: ProgressCallback) {
 	let session = sessions.get(device);
 	if (!session) {
-		// The model is cached in IndexedDB after the first download (modelCache.ts),
-		// so falling back to the CPU doesn't download it again.
+		// The model is cached (modelCache.ts), so the CPU fallback doesn't download it again.
 		session = fetchModel(MODEL_URL, onDownload)
 			.then((model) =>
 				ort.InferenceSession.create(new Uint8Array(model), {
 					executionProviders: device === "gpu" ? ["webgpu"] : ["wasm"],
-					// Any graph optimization runs out of WebAssembly memory (std::bad_alloc)
-					// while loading this model, on the GPU too, so it must stay disabled.
+					// Graph optimization runs out of WebAssembly memory on this model, so it stays off.
 					graphOptimizationLevel: "disabled",
 				}),
 			)

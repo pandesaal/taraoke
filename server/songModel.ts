@@ -1,5 +1,4 @@
-// Mongoose model for a song's details (see SongRecord). Its media files are
-// kept in GridFS instead (see songs.ts).
+// Mongoose model for a song's details (see SongRecord).
 import mongoose from "mongoose";
 import { SONG_FILE_KINDS, type SongRecord } from "../shared/songs.ts";
 

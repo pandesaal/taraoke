@@ -1,11 +1,8 @@
-// Looks up real, time-synced lyrics on LRCLIB (https://lrclib.net), a free
-// public lyrics database. Much more accurate than transcribing sung vocals, so
-// Whisper is only used when a song isn't listed.
+// Looks up real, time-synced lyrics on LRCLIB (https://lrclib.net), a free public lyrics database.
 
 const API = "https://lrclib.net/api/search";
 const TIMEOUT_MS = 10_000;
-// Music videos often have an intro or outro, so they can run longer than the
-// studio track, but rarely shorter.
+// Music videos often have an intro or outro, so they can run longer than the studio track, but rarely shorter.
 const MAX_SHORTER_SECONDS = 10;
 const MAX_LONGER_SECONDS = 120;
 
@@ -62,13 +59,7 @@ async function search(params: Record<string, string>): Promise<LrclibTrack[]> {
 // Different versions of a song are only compared against the vocals up to this many.
 const MAX_CANDIDATES = 8;
 
-/**
- * Finds synced lyrics for a song: every listed version that could fit, closest
- * in length first. Empty when none are listed or LRCLIB is unreachable.
- * `duration` is the uploaded video's length in seconds. The length alone can
- * pick the wrong version (a video with a long silent ending looks like a longer
- * live or extended version), so pick with bestAlignedLyrics() once the vocals are separated.
- */
+/** Finds synced lyrics for a song: every listed version that could fit, closest in length first. */
 export async function findSyncedLyrics(title: string, artist: string, duration: number): Promise<FoundLyrics[]> {
 	let track = cleanTitle(title);
 	// A title like "Up Dharma Down - Tadhana" without an artist: split it.
@@ -121,8 +112,7 @@ const FRAME_SECONDS = 0.1;
 // Search range for the offset, relative to the extra length of the video.
 const MIN_OFFSET_SECONDS = -10;
 const EXTRA_OFFSET_SECONDS = 30;
-// LRC timestamps are a little loose; the offset can drift by up to this much per
-// line for a small cost...
+// LRC timestamps are a little loose; the offset can drift by up to this much per line for a small cost...
 const DRIFT_FRAMES = 5;
 const DRIFT_COST = 0.04;
 // ...while a bigger jump (an edit in the video) costs about two lines' worth of evidence.
@@ -154,8 +144,7 @@ function vocalActivity(vocals: Float32Array, sampleRate: number): Uint8Array {
 		for (let i = f * frameSize; i < (f + 1) * frameSize; i++) sum += vocals[i] * vocals[i];
 		energy[f] = Math.sqrt(sum / frameSize);
 	}
-	// Separation leaves a little bleed in the vocal stem, so "singing" means
-	// clearly louder than the quiet parts of the track.
+	// Separation leaves a little bleed in the vocal stem, so "singing" means clearly louder than the quiet parts of the track.
 	const sorted = [...energy].sort((a, b) => a - b);
 	const quiet = sorted[Math.floor(frames * 0.2)] ?? 0;
 	const loud = sorted[Math.floor(frames * 0.95)] ?? 0;
@@ -163,10 +152,7 @@ function vocalActivity(vocals: Float32Array, sampleRate: number): Uint8Array {
 	return Uint8Array.from(energy, (e) => (e > threshold ? 1 : 0));
 }
 
-/**
- * Aligns each version of the lyrics to the video's vocals and returns the one
- * that fits the singing best, or null when there are none.
- */
+/** Aligns each lyrics version to the vocals and returns the best fit, or null. */
 export function bestAlignedLyrics(
 	candidates: FoundLyrics[],
 	vocals: Float32Array,
@@ -181,11 +167,7 @@ export function bestAlignedLyrics(
 	return best && { lrc: best.lrc, found: best.found };
 }
 
-/**
- * Moves the studio-timed lyrics to match the video's vocals, line by line.
- * `trackDuration` is the studio track's length in seconds. `fit` is how well
- * the result matches the singing, per line, to compare versions of the lyrics.
- */
+/** Aligns studio-timed lyrics to the video's vocals, line by line; `fit` is how well they match. */
 function align(lrc: string, activity: Uint8Array, trackDuration: number): { lrc: string; fit: number } {
 	const entries = parseLrc(lrc);
 	const sung = entries.filter((entry) => entry.text);
@@ -204,8 +186,7 @@ function align(lrc: string, activity: Uint8Array, trackDuration: number): { lrc:
 	const checkLengths = starts.map((start, i) =>
 		Math.max(5, Math.min(MAX_LINE_CHECK_FRAMES, (starts[i + 1] ?? start + MAX_LINE_CHECK_FRAMES) - start - 2)),
 	);
-	// How well line `i` fits at `offset`: the singing should start with the line
-	// (silent just before, active just after) and carry on through it.
+	// How well line `i` fits at `offset`: silent just before, singing through it.
 	const fit = (i: number, offset: number) => {
 		const s = starts[i] + offset;
 		const onset = activeIn(s, s + 10) - activeIn(s - 5, s);

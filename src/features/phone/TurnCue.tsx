@@ -1,6 +1,4 @@
-// Tells the singer when it's their turn: "Get ready" a few seconds before their
-// verse, "Your turn!" during it (with a buzz), "Everyone sings!" for the chorus,
-// and whose turn it is otherwise.
+// Tells the singer when it's their turn.
 import { useEffect, useState } from "react";
 import { Mic, Users } from "lucide-react";
 import { findCurrentLine } from "../lyrics/useLyrics";

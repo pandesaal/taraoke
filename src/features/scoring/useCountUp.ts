@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
 
-/**
- * Counts from 0 up to `target` over `durationMs`, slowing down near the end like
- * a karaoke machine's score. Restarts when `target` changes; stays 0 while it's null.
- */
+/** Counts from 0 up to `target` over `durationMs`, slowing down near the end like a karaoke machine's score. */
 export function useCountUp(target: number | null, durationMs: number) {
 	const [shown, setShown] = useState(0);
 

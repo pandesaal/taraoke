@@ -1,5 +1,4 @@
-// Transcribes the vocal stem into time-synced lyrics on the server, which runs
-// whisper.cpp (see server/transcribe.ts). Only used when LRCLIB has no lyrics.
+// Transcribes the vocal stem into time-synced lyrics on the server, which runs whisper.cpp (see server/transcribe.ts).
 import { SERVER_URL } from "../../lib/serverUrl";
 
 /** Encodes mono samples as a 16-bit PCM WAV file. */

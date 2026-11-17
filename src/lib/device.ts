@@ -1,6 +1,4 @@
-// This device's party session and name, remembered in the browser. Storage can
-// be unavailable (private mode), so every access is guarded and the app still
-// works, just without remembering.
+// This device's party session and name, remembered in the browser.
 import type { Session } from "../../shared/events";
 
 const SESSION_KEY = "taraoke.session";
@@ -44,12 +42,7 @@ export function saveName(name: string) {
 	write(NAME_KEY, name);
 }
 
-/**
- * Whether this device can be the Host Display: anything but a phone. Browsers
- * can't tell device types apart reliably, so phones are taken to be narrow
- * screens with touch only. Tablets and TV browsers still qualify, and
- * `?role=host` in the URL forces it.
- */
+/** Whether this device can be the Host Display: anything but a phone. */
 export function canHost() {
 	if (new URLSearchParams(location.search).get("role") === "host") return true;
 	const touchOnly = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;

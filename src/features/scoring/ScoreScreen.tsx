@@ -14,11 +14,7 @@ interface ScoreScreenProps {
 	onExit: () => void;
 }
 
-/**
- * Scoreboard card laid over the stage, with room for a ranked list of singers.
- * The stage shows FinalScore instead for now; this is kept for the lobby's
- * multi-singer scoreboard.
- */
+/** Scoreboard card laid over the stage, with room for a ranked list of singers. */
 export function ScoreScreen({ title, result, onReplay, onExit }: ScoreScreenProps) {
 	const target = result?.score ?? 0;
 	const shown = useCountUp(result ? target : null, COUNT_UP_MS);

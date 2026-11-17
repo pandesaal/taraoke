@@ -1,5 +1,4 @@
-// Join Party, on a phone. Opened from the QR code (/join/:pin, PIN filled in)
-// or by hand (/join), where the PIN is typed.
+// Join Party, on a phone.
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { Loader2, ScanLine } from "lucide-react";

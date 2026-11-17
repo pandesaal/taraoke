@@ -1,6 +1,4 @@
-// The songbook: processed songs, saved on the server (MongoDB, see
-// server/songs.ts) so the pipeline only runs once per video and songs are
-// shared by everyone using the same server.
+// The songbook: processed songs saved on the server and shared by everyone.
 import { SERVER_URL } from "../lib/serverUrl";
 import type { SongFileKind, SongRecord, SongUpdate, StoredFileKind } from "../../shared/songs";
 import { backgroundFor } from "./backgrounds";

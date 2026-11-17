@@ -2,11 +2,9 @@
 const TRAIL_MS = 2000;
 // Smoothing time constant: higher is steadier but slower to follow the singer.
 const SMOOTHING_MS = 50;
-// While there's sound but no pitch is found, the last pitch is held for up to this
-// long. After that the singer has stopped, and the next reading starts fresh.
+// While there's sound but no pitch is found, the last pitch is held for up to this long.
 const MAX_GAP_MS = 600;
-// A reading this many semitones away from the current pitch is only believed once
-// JUMP_CONFIRM_FRAMES readings in a row agree on it. One-off stray readings are dropped.
+// A jump this many semitones is only believed once JUMP_CONFIRM_FRAMES readings agree.
 const JUMP_SEMITONES = 2;
 const JUMP_CONFIRM_FRAMES = 3;
 const JUMP_AGREEMENT = 1;
@@ -60,8 +58,7 @@ export function createPitchTrail(): PitchTrail {
 			}
 
 			if (midi === null) {
-				// The detector often misses frames mid-note. While there's still sound, hold
-				// the last pitch rather than breaking the line.
+				// The detector often misses frames mid-note.
 				if (singing && smoothed !== null && timeMs - lastPitchMs <= MAX_GAP_MS) {
 					lastSung = { timeMs, midi: smoothed };
 					push(lastSung);

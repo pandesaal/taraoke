@@ -1,8 +1,4 @@
-// Works out how late the singer's voice reaches the pitch detector, compared to
-// the song clock. You sing along to what you hear, and the music comes out of the
-// speakers late (Bluetooth headphones: 150–300 ms), then the mic adds its own
-// delay. Browsers only roughly report this, so it is refined while the person
-// sings: whichever delay best lines their pitch up with the song's notes.
+// Works out how late the singer's voice reaches the pitch detector, compared to the song clock.
 import type { Note } from "./referenceNotes";
 import { firstNoteEndingAfter, pitchDistance } from "./score";
 
@@ -66,8 +62,7 @@ export function createLatencyEstimator(notes: Note[], reportedMs: number): Laten
 				bestFit = value;
 			}
 		}
-		// Only trust a clear peak. Singing off the melody, or holding one note,
-		// fits about as well at any delay, which says nothing about the latency.
+		// Only trust a clear peak.
 		if (bestFit < MIN_FIT || bestFit - fitSum / count < MIN_PEAK) return;
 		current += (best - current) * ADAPT_RATE;
 		refined = true;

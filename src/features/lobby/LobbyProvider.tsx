@@ -1,6 +1,4 @@
-// The device's connection to its party: creates or joins a room through the
-// lobby server (server/lobby.ts), keeps the latest RoomState, and reconnects
-// with the saved session after a refresh or a dropped connection.
+// The device's party connection: create or join, the live RoomState, and reconnecting.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { JoinResult, PartyMode, RoomState, Session } from "../../../shared/events";
 import { saveSession, savedSession } from "../../lib/device";

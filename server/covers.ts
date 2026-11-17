@@ -1,7 +1,4 @@
-// Finds a song's album cover on the iTunes Search API (free, no key), the way
-// lyrics come from LRCLIB. The image is saved with the song's other files, so
-// it's served from this server: the web app is cross-origin isolated (see
-// vite.config.ts), which blocks most images loaded straight from other sites.
+// Finds a song's album cover on the iTunes Search API (free, no key), the way lyrics come from LRCLIB.
 
 const API = "https://itunes.apple.com/search";
 const TIMEOUT_MS = 10_000;

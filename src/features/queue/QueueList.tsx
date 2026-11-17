@@ -1,5 +1,4 @@
-// The party queue: what's singing now and what's up next. Anyone can skip,
-// reorder and remove.
+// The party queue: what's singing now and what's up next.
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Ellipsis, Trash2, X } from "lucide-react";
 import type { Playback, QueueItem, RoomState } from "../../../shared/events";

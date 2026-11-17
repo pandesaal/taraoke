@@ -1,7 +1,4 @@
-// Estimates the server's clock, so every device works out the same song time
-// from the host's playback reports. Classic ping/pong: the reply was stamped
-// roughly halfway through the round trip, and the fastest round trips are the
-// most trustworthy.
+// Estimates the server's clock, so every device works out the same song time from the host's playback reports.
 import type { Playback } from "../../shared/events";
 import type { LobbySocket } from "./socket";
 

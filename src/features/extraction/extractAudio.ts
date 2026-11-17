@@ -1,5 +1,4 @@
-// In-browser FFmpeg (@ffmpeg/ffmpeg): pulls the audio out of an uploaded video
-// and encodes the finished backing track to MP3.
+// In-browser FFmpeg: extracts a video's audio and encodes the backing track to MP3.
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
 import type { ProgressCallback, StereoAudio } from "./types";

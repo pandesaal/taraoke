@@ -1,9 +1,4 @@
-// YIN pitch detection (de Cheveigné & Kawahara, 2002), shared by the live mic
-// detector and the reference note extraction. Unlike pitchfinder's YIN, it only
-// searches periods in the singing range (breath noise makes false dips at very
-// short periods) and falls back to the clearest period when no dip passes the
-// strict threshold, so breathy singing, a noisy mic or music bleeding into the
-// mic still give a reading.
+// YIN pitch detection (de Cheveigné & Kawahara, 2002), shared by the live mic detector and the reference note extraction.
 
 export interface YinOptions {
 	sampleRate: number;

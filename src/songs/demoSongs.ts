@@ -1,6 +1,4 @@
-// Placeholder songs for demos, so the songbook has enough songs to scroll
-// through. Only shown in the list: they have no files, so they can't be played.
-// Remove them by emptying DEMO_SONGS.
+// Placeholder songs for demos, so the songbook has enough songs to scroll through.
 import type { StoredSong } from "./library";
 
 const DEMO_SONGS: [title: string, artist: string][] = [

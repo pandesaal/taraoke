@@ -1,6 +1,4 @@
-// Party rooms over Socket.IO, kept in memory. The host device owns playback and
-// reports it; phones relay commands through here and send their live pitch and
-// scores. See docs/party-plan.md.
+// Party rooms over Socket.IO, kept in memory.
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import {

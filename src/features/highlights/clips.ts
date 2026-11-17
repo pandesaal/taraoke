@@ -1,5 +1,4 @@
-// Records video highlights (camera + mic) and saves them locally in IndexedDB
-// with idb-keyval, for playback after the session.
+// Records video highlights (camera + mic).
 export interface Clip {
   id: string
   createdAt: number

@@ -1,5 +1,4 @@
-// Plays the backing track with tone: key changes via Tone.PitchShift and tempo
-// changes via Tone.GrainPlayer.
+// Plays the backing track with tone: key changes via Tone.PitchShift and tempo changes via Tone.GrainPlayer.
 export interface BgmPlayer {
   play(): void
   pause(): void

@@ -1,6 +1,4 @@
 // Types shared by the React client (src/) and the lobby server (server/).
-// Socket.IO uses these maps to type-check event names and payloads on both ends.
-// See docs/party-plan.md for how a local party works.
 
 export type Role = "host" | "singer";
 
@@ -25,20 +23,13 @@ export interface QueueItem {
 	addedBy: string;
 }
 
-/**
- * Solo: one singer, like a karaoke machine at home (Versus starts off). A second
- * guest joining turns it into a Group party. Group: up to MAX_GUESTS; more needs
- * Premium (a demo paywall in the prototype).
- */
+/** Solo: one singer, like a karaoke machine at home (Versus starts off). */
 export type PartyMode = "solo" | "group";
 export const MAX_GUESTS = 10;
 
 export type PlaybackStatus = "loading" | "ready" | "playing" | "paused" | "finished";
 
-/**
- * The song on the host, as the host last reported it. Everyone works out the
- * current song time from it: `positionMs + (serverNow - at) * rate` while playing.
- */
+/** The song on the host, as the host last reported it. */
 export interface Playback {
 	status: PlaybackStatus;
 	/** Song time at `at`. Negative during the lead-in before the music. */
@@ -68,11 +59,7 @@ export interface SongResult {
 	scores: SongScore[];
 }
 
-/**
- * Who's singing the song on stage, picked on the "Who's singing?" screen before
- * it starts. Every device deals the verses from this the same way (see
- * src/features/parts/parts.ts), so only the singers are sent.
- */
+/** Who's singing the song on stage, picked on the "Who's singing?" screen before it starts. */
 export interface Lineup {
 	queueItemId: string;
 	/** Player ids, in the order their verses are dealt: shuffled, and reshuffled on request. */

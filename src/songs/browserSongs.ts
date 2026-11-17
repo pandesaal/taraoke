@@ -1,5 +1,4 @@
-// Songs saved in this browser's IndexedDB by earlier versions of the app,
-// before the songbook moved to the server. They can be moved over once.
+// Songs saved in this browser's IndexedDB by earlier versions of the app, before the songbook moved to the server.
 import { createStore, del, entries } from "idb-keyval";
 import { addSong, type StoredSong } from "./library";
 

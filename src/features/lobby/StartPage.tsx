@@ -1,6 +1,4 @@
 // "How will you be playing?": where a device lands whenever it isn't in a party.
-// A device that's in one goes straight back to it; leaving or ending the party
-// brings it here.
 import { Navigate, useNavigate } from "react-router";
 import { MicVocal, Monitor, User, type LucideIcon } from "lucide-react";
 import logo from "../../assets/logo.png";

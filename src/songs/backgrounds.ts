@@ -1,6 +1,4 @@
-// Looping background videos for songs that have no video of their own (uploaded
-// as audio, like an MP3). Drop .mp4, .webm or .mov files into
-// src/assets/backgrounds/ and they're picked up automatically.
+// Looping background videos for songs that have no video of their own (uploaded as audio, like an MP3).
 const found = import.meta.glob<string>("../assets/backgrounds/*.{mp4,webm,mov,m4v}", {
 	eager: true,
 	query: "?url",

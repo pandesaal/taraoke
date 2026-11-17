@@ -37,11 +37,7 @@ function NavItem({ href, label, icon: Icon, onClick }: (typeof LINKS)[number] & 
 	);
 }
 
-/**
- * Top navigation for every page except the karaoke stage, styled after the app's
- * white nav bar. Below the md breakpoint the links fold into a hamburger menu and
- * only the logo is shown.
- */
+/** Top navigation for every page except the karaoke stage, styled after the app's white nav bar. */
 export function AppHeader({ className = "" }: { className?: string }) {
 	const [open, setOpen] = useState(false);
 	const menuId = useId();

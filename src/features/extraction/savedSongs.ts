@@ -1,7 +1,4 @@
-// Brings songs saved by older versions of the pipeline up to date, from the
-// vocals MP3 saved with them: songs saved before scoring have no notes, older
-// songs have notes from an earlier extraction, and lyrics looked up before
-// line-by-line alignment were only shifted by one offset.
+// Brings songs saved by older versions of the pipeline up to date.
 import { fetchFile, updateSong, type StoredSong } from "../../songs/library";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
 import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
