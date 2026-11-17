@@ -57,6 +57,21 @@ function guestCount(room: Room) {
 	return room.state.players.filter((p) => p.role === "singer").length;
 }
 
+/** The lineup can only change before the song starts. */
+function canChangeLineup(room: Room) {
+	const status = room.state.playback?.status;
+	return room.state.lineup !== null && (status === "loading" || status === "ready");
+}
+
+function shuffled<T>(items: T[]): T[] {
+	const copy = [...items];
+	for (let i = copy.length - 1; i > 0; i--) {
+		const j = Math.floor(Math.random() * (i + 1));
+		[copy[i], copy[j]] = [copy[j], copy[i]];
+	}
+	return copy;
+}
+
 export function attachLobby(io: LobbyServer) {
 	const broadcast = (room: Room) => io.to(room.state.pin).emit("room:state", room.state);
 
@@ -77,6 +92,7 @@ export function attachLobby(io: LobbyServer) {
 			return;
 		}
 		room.state.players = room.state.players.filter((p) => p.id !== playerId);
+		if (room.state.lineup) room.state.lineup.singers = room.state.lineup.singers.filter((id) => id !== playerId);
 		room.tokens.delete(playerId);
 		const socketId = room.sockets.get(playerId);
 		room.sockets.delete(playerId);
@@ -108,6 +124,8 @@ export function attachLobby(io: LobbyServer) {
 			const who: Player = { id: randomUUID(), name, color: nextColor(target), role, connected: true };
 			target.state.players.push(who);
 			target.tokens.set(who.id, randomBytes(18).toString("base64url"));
+			// Joining before the song starts: you're singing it too (last), unless you opt out.
+			if (role === "singer" && canChangeLineup(target)) target.state.lineup!.singers.push(who.id);
 			return attach(target, who);
 		};
 
@@ -120,8 +138,16 @@ export function attachLobby(io: LobbyServer) {
 		/** Stops whatever is on stage and puts the next song from the queue there. */
 		const advance = (target: Room) => {
 			target.state.current = target.state.queue.shift() ?? null;
-			target.state.playback = target.state.current
+			const current = target.state.current;
+			target.state.playback = current
 				? { status: "loading", positionMs: 0, at: Date.now(), rate: 1, durationMs: null, attempt: 0 }
+				: null;
+			// Everyone who's here is picked to sing; they can opt out before it starts.
+			target.state.lineup = current
+				? {
+						queueItemId: current.id,
+						singers: shuffled(target.state.players.filter((p) => p.role === "singer" && p.connected).map((p) => p.id)),
+					}
 				: null;
 		};
 
@@ -144,6 +170,7 @@ export function attachLobby(io: LobbyServer) {
 					queue: [],
 					current: null,
 					playback: null,
+					lineup: null,
 					results: [],
 				},
 				tokens: new Map(),
@@ -245,6 +272,29 @@ export function attachLobby(io: LobbyServer) {
 		socket.on("queue:skip", () => {
 			if (!room) return;
 			advance(room);
+			broadcast(room);
+		});
+
+		socket.on("lineup:toggle", (playerId) => {
+			if (!room || !canChangeLineup(room)) return;
+			const target = room.state.players.find((p) => p.id === playerId && p.role === "singer");
+			if (!target) return;
+			const lineup = room.state.lineup!;
+			// Picked again: they go last.
+			lineup.singers = lineup.singers.includes(target.id)
+				? lineup.singers.filter((id) => id !== target.id)
+				: [...lineup.singers, target.id];
+			broadcast(room);
+		});
+
+		socket.on("lineup:shuffle", () => {
+			if (!room || !canChangeLineup(room)) return;
+			const lineup = room.state.lineup!;
+			if (lineup.singers.length < 2) return;
+			// Always a different order, so the button visibly does something.
+			let order = lineup.singers;
+			while (order.join() === lineup.singers.join()) order = shuffled(lineup.singers);
+			lineup.singers = order;
 			broadcast(room);
 		});
 

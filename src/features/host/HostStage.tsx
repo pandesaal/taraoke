@@ -25,6 +25,8 @@ import { useLobby, useSingerUpdates } from "../lobby/useLobby";
 import { joinUrl } from "../../lib/device";
 import { onHostCommand } from "./hostCommands";
 import { SongCover } from "../../components/SongCover";
+import { useParts } from "../parts/useParts";
+import { PartSinger, WhosSinging } from "../parts/WhosSinging";
 
 // See KaraokeStage for what these do; the host keeps media in sync the same way.
 const VIDEO_IN_SYNC_MS = 40;
@@ -36,8 +38,9 @@ const COUNTDOWN_MS = 3000;
 const SILENT_SONG_TAIL_MS = 4000;
 // Playback is re-reported this often while playing, so devices correct any drift.
 const HEARTBEAT_MS = 2000;
-// Once a song is ready, it starts on its own after this long unless someone starts it sooner.
-const AUTO_START_S = 10;
+// Once a song is ready, "Who's singing?" stays up this long, then the song starts
+// on its own unless someone starts it sooner.
+const AUTO_START_S = 15;
 // The results stay up this long before the next song comes on.
 const RESULTS_MS = 12_000;
 // The scoreboard redraws this often, rather than on every singer update.
@@ -149,6 +152,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 		reset: resetClock,
 	} = useSongClock();
 	const notes = useMemo(() => notesForLyrics(song.notes ?? [], lines), [song.notes, lines]);
+	const parts = useParts(lines, room, item.id);
 	const leadInMs = useMemo(() => {
 		const first = lines.find(isSung);
 		return first ? Math.max(0, COUNTDOWN_MS - first.time) : 0;
@@ -455,6 +459,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 
 			{started && (
 				<div className="absolute inset-x-0 bottom-[10%] flex flex-col items-center gap-4">
+					{status !== "finished" && <PartSinger part={parts?.[currentLine]} room={room} />}
 					{countdown !== null && (
 						<p
 							key={countdown}
@@ -501,36 +506,43 @@ function SongStage({ item, song, room }: SongStageProps) {
 			)}
 
 			{(status === "loading" || status === "ready") && (
-				<div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-ink/85 p-6 text-center backdrop-blur-sm">
-					{item.cover && (
-						<SongCover
-							songId={item.songId}
-							hasCover
-							className="size-40 rounded-2xl shadow-2xl shadow-black/50 md:size-48"
-						/>
-					)}
-					<div>
-						<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">
-							Up next
-						</p>
-						<h2 className="mt-2 text-5xl md:text-6xl">{song.title}</h2>
-						<p className="mt-2 text-xl text-white/60">{song.artist}</p>
+				<div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-ink/85 p-6 backdrop-blur-sm">
+					<div className="flex w-full max-w-5xl flex-col items-center gap-8 md:flex-row md:items-center md:gap-12">
+						<div className="flex flex-1 flex-col items-center gap-6 text-center">
+							{item.cover && (
+								<SongCover
+									songId={item.songId}
+									hasCover
+									className="size-40 rounded-2xl shadow-2xl shadow-black/50 md:size-48"
+								/>
+							)}
+							<div>
+								<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">
+									Up next
+								</p>
+								<h2 className="mt-2 text-5xl md:text-6xl">{song.title}</h2>
+								<p className="mt-2 text-xl text-white/60">{song.artist}</p>
+							</div>
+							<button
+								type="button"
+								onClick={start}
+								disabled={status !== "ready"}
+								className={`${primaryButton} px-10 py-3.5 text-xl disabled:cursor-wait`}>
+								{status === "ready" ? (
+									<Play size={22} fill="currentColor" />
+								) : (
+									<Loader2 size={22} className="animate-spin" />
+								)}
+								{status === "ready"
+									? `Start singing (${Math.max(0, autoStartIn)})`
+									: "Loading the song…"}
+							</button>
+							<p className="text-white/50">Turn your Pocket Mic on to sing along.</p>
+						</div>
+						<div className="w-full max-w-md rounded-3xl bg-ink-900/80 p-6 ring-1 ring-white/5">
+							<WhosSinging room={room} canToggle={() => true} size="large" />
+						</div>
 					</div>
-					<button
-						type="button"
-						onClick={start}
-						disabled={status !== "ready"}
-						className={`${primaryButton} px-10 py-3.5 text-xl disabled:cursor-wait`}>
-						{status === "ready" ? (
-							<Play size={22} fill="currentColor" />
-						) : (
-							<Loader2 size={22} className="animate-spin" />
-						)}
-						{status === "ready"
-							? `Start singing (${Math.max(0, autoStartIn)})`
-							: "Loading the song…"}
-					</button>
-					<p className="text-white/50">Turn your Pocket Mic on to sing along.</p>
 				</div>
 			)}
 

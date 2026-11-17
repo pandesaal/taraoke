@@ -68,6 +68,17 @@ export interface SongResult {
 	scores: SongScore[];
 }
 
+/**
+ * Who's singing the song on stage, picked on the "Who's singing?" screen before
+ * it starts. Every device deals the verses from this the same way (see
+ * src/features/parts/parts.ts), so only the singers are sent.
+ */
+export interface Lineup {
+	queueItemId: string;
+	/** Player ids, in the order their verses are dealt: shuffled, and reshuffled on request. */
+	singers: string[];
+}
+
 export interface RoomState {
 	pin: string;
 	name: string;
@@ -80,6 +91,8 @@ export interface RoomState {
 	/** The song on stage, if any. */
 	current: QueueItem | null;
 	playback: Playback | null;
+	/** Who's singing the song on stage. */
+	lineup: Lineup | null;
 	/** Finished songs, most recent last. */
 	results: SongResult[];
 }
@@ -142,6 +155,11 @@ export interface ClientToServerEvents {
 	"queue:move": (queueItemId: string, toIndex: number) => void;
 	/** Ends the current song (if any) and puts the next one on stage. */
 	"queue:skip": () => void;
+
+	/** Anyone, before the song starts: adds a singer to the lineup, or takes them out. */
+	"lineup:toggle": (playerId: string) => void;
+	/** Anyone, before the song starts: deals the verses in a new order. */
+	"lineup:shuffle": () => void;
 
 	/** Anyone: relayed to the host, which owns playback. */
 	"playback:command": (command: PlaybackCommand) => void;

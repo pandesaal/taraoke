@@ -11,12 +11,13 @@ import { isSung, lineProgress } from "../scoring/lyricNotes";
 import { NoteLane } from "../scoring/NoteLane";
 import { PlayerIcon, Toggle } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
+import { WhosSinging } from "../parts/WhosSinging";
 import { MicButton } from "./PhoneParty";
 import { useFollowVideo } from "./useFollowVideo";
 import { usePhoneSinger, type OtherSinger } from "./usePhoneSinger";
 
 export function MicPage() {
-	const { room, socket } = useLobby();
+	const { room, me, socket } = useLobby();
 	const singer = usePhoneSinger();
 	const { item, playback, song, micOn, toggleMic, micStatus, score, showScreen, setShowScreen, showVideo, setShowVideo } = singer;
 	if (!room) return null;
@@ -51,6 +52,10 @@ export function MicPage() {
 						</p>
 					)}
 					{!micOn && <p className="text-sm text-white/60">Turn your mic on below to sing along.</p>}
+					<div className="mt-2 w-full max-w-sm text-left">
+						<WhosSinging room={room} canToggle={(player) => player.id === me?.id} />
+						<p className="mt-2 text-sm text-white/50">Tap your name to sing this one or sit it out.</p>
+					</div>
 				</div>
 			) : playback?.status === "finished" ? (
 				<SongFinished />
