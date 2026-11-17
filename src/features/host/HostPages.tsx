@@ -119,6 +119,21 @@ export function HostSettings() {
 					</p>
 				</section>
 
+				<section className="flex flex-col gap-2">
+					<div className="flex items-center gap-3">
+						<span>Record Highlights</span>
+						<Toggle
+							label="Record highlights"
+							checked={room.highlights}
+							onChange={(highlights) => socket.emit("room:settings", { highlights })}
+						/>
+					</div>
+					<p className="max-w-md text-sm text-white/60">
+						This screen's camera records the choruses, with a 3-2-1 first so everyone can get ready. Watching them
+						is free; downloading is Premium.
+					</p>
+				</section>
+
 				{me?.role === "host" && (
 					<button
 						type="button"

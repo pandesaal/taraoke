@@ -264,6 +264,7 @@ export function attachLobby(io: LobbyServer) {
 					audio: { ...DEFAULT_AUDIO },
 					guestLimit: FREE_GUESTS,
 					online: options?.online === true,
+					highlights: false,
 					results: [],
 				},
 				tokens: new Map(),
@@ -314,6 +315,7 @@ export function attachLobby(io: LobbyServer) {
 			if (!room || !isHost()) return;
 			if (settings?.name !== undefined) room.state.name = cleanName(settings.name, room.state.name);
 			if (typeof settings?.versus === "boolean") room.state.versus = settings.versus;
+			if (typeof settings?.highlights === "boolean") room.state.highlights = settings.highlights;
 			broadcast(room);
 			const hostAccountId = player?.account?.id;
 			if (hostAccountId) notify({ type: "party", pin: room.state.pin, hostAccountId });

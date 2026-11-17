@@ -16,6 +16,8 @@ interface LyricLine {
 const VERSE_GAP_MS = 12_000;
 // Longer stretches of lyrics are split into verses of up to this many lines, so one singer doesn't get half the song.
 const MAX_VERSE_LINES = 4;
+// How long the song's last line is taken to last.
+const LAST_LINE_MS = 4000;
 
 const isSung = (line: LyricLine) => /[\p{L}\p{N}]/u.test(line.text);
 const normalize = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -58,16 +60,30 @@ function verses(run: number[]): number[][] {
 	return Array.from({ length: pieces }, (_, k) => run.slice(k * size, (k + 1) * size)).filter((p) => p.length);
 }
 
+/** The song's verse and chorus runs. Lines that come back in the song (near enough) are the chorus. */
+function songRuns(lines: LyricLine[]) {
+	const texts = lines.map((line) => (isSung(line) ? normalize(line.text) : ""));
+	const repeats = (i: number) => texts.some((other, j) => j !== i && other && alike(texts[i], other));
+	return runs(lines, repeats);
+}
+
+/** When each chorus is sung, as [startMs, endMs] (the end is when the next line starts). */
+export function chorusTimes(lines: LyricLine[]): [number, number][] {
+	return songRuns(lines)
+		.filter((run) => run.chorus)
+		.map((run) => {
+			const last = run.lines[run.lines.length - 1];
+			return [lines[run.lines[0]].time, lines[last + 1]?.time ?? lines[last].time + LAST_LINE_MS];
+		});
+}
+
 /** Who sings each lyric line, in the same order as `lines`. */
 export function dealParts(lines: LyricLine[], lineup: Pick<Lineup, "singers">): Part[] {
 	const parts: Part[] = lines.map((line) => (isSung(line) ? ALL : null));
 	const order = lineup.singers;
 	if (order.length === 0) return parts;
 
-	// Lines that come back in the song (near enough) are the chorus.
-	const texts = lines.map((line) => (isSung(line) ? normalize(line.text) : ""));
-	const repeats = (i: number) => texts.some((other, j) => j !== i && other && alike(texts[i], other));
-	const all = runs(lines, repeats);
+	const all = songRuns(lines);
 	// A lone line between choruses (like a closing "Ligaya") belongs with them.
 	const solo = all.filter(
 		(run, k) => !run.chorus && !(run.lines.length === 1 && (all[k - 1]?.chorus || all[k + 1]?.chorus)),

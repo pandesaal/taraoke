@@ -118,6 +118,8 @@ export interface RoomState {
 	guestLimit: number;
 	/** Online: everyone hears the song on their own phone, wherever they are. Otherwise one screen plays it in the room. */
 	online: boolean;
+	/** The host's camera records highlights (choruses, with a 3-2-1 first). */
+	highlights: boolean;
 	/** Finished songs, most recent last. */
 	results: SongResult[];
 }
@@ -178,7 +180,7 @@ export interface ClientToServerEvents {
 	"room:resume": (session: Session, ack: (result: JoinResult) => void) => void;
 	"room:leave": () => void;
 	/** Host only. */
-	"room:settings": (settings: { name?: string; versus?: boolean }) => void;
+	"room:settings": (settings: { name?: string; versus?: boolean; highlights?: boolean }) => void;
 	"room:kick": (playerId: string) => void;
 	"room:end": () => void;
 

@@ -1,6 +1,11 @@
 // The Host Display's karaoke stage.
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
-import { Crown, Loader2, Play, SkipForward, Volume2 } from "lucide-react";
+import { Camera, Crown, Loader2, Play, SkipForward, Volume2 } from "lucide-react";
+import { useCamera } from "../highlights/camera";
+import { CameraPreview } from "../highlights/CameraPreview";
+import { useClips } from "../highlights/clipStore";
+import { presetMoments } from "../highlights/moments";
+import { useMomentRecorder } from "../highlights/useMomentRecorder";
 import { keyShift, type PlaybackStatus, type QueueItem, type RoomState, type SingerUpdate } from "../../../shared/events";
 import { primaryButton } from "../../components/styles";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
@@ -64,6 +69,8 @@ type LiveSinger = SingerUpdate & { receivedAt: number };
 /** Loads the song on stage (finding its notes first if they're outdated) and plays it. */
 export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement> }) {
 	const { room } = useLobby();
+	// On for the whole party while highlights are, so it's ready for each chorus.
+	const camera = useCamera(Boolean(room?.highlights));
 	const item = room?.current ?? null;
 	const [loaded, setLoaded] = useState<{ itemId: string; song: Song } | null>(null);
 	const [failed, setFailed] = useState<{ itemId: string; message: string } | null>(null);
@@ -99,7 +106,7 @@ export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement>
 			{!room || !item ? (
 				room && <IdleStage room={room} />
 			) : loaded?.itemId === item.id ? (
-				<SongStage key={item.id} item={item} song={loaded.song} room={room} />
+				<SongStage key={item.id} item={item} song={loaded.song} room={room} camera={camera.stream} />
 			) : (
 				<div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
 					{error ? (
@@ -143,9 +150,11 @@ interface SongStageProps {
 	item: QueueItem;
 	song: Song;
 	room: RoomState;
+	/** Records highlights when there is one. */
+	camera: MediaStream | null;
 }
 
-function SongStage({ item, song, room }: SongStageProps) {
+function SongStage({ item, song, room, camera }: SongStageProps) {
 	const { socket } = useLobby();
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const bgmRef = useRef<HTMLAudioElement>(null);
@@ -182,6 +191,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 	}, [room.audio.speed]);
 	const notes = useMemo(() => shiftNotes(notesForLyrics(song.notes ?? [], lines), shift), [song.notes, lines, shift]);
 	const parts = useParts(lines, room, item.id);
+	const moments = useMemo(() => presetMoments(lines), [lines]);
 	const leadInMs = useMemo(() => {
 		const first = lines.find(isSung);
 		return first ? Math.max(0, COUNTDOWN_MS - first.time) : 0;
@@ -547,6 +557,15 @@ function SongStage({ item, song, room }: SongStageProps) {
 	}, [socket, seekTo]);
 
 	const started = status === "playing" || status === "paused" || status === "finished";
+	const { countdown: photoCountdown, recording: recordingClip } = useMomentRecorder({
+		stream: camera,
+		moments,
+		getTimeMs,
+		playing: status === "playing",
+		queueItemId: item.id,
+		songTitle: item.title,
+		attempt: room.playback?.attempt ?? 0,
+	});
 
 	return (
 		<>
@@ -593,6 +612,26 @@ function SongStage({ item, song, room }: SongStageProps) {
 			)}
 
 			{started && status !== "finished" && <LiveScores room={room} singers={liveSingers} />}
+
+			{photoCountdown !== null && (
+				<div className="absolute top-6 left-1/2 z-10 flex -translate-x-1/2 animate-pop-in items-center gap-4 rounded-3xl bg-ink/80 p-3 pr-6 backdrop-blur">
+					{camera && <CameraPreview stream={camera} className="h-24 w-40 rounded-2xl" />}
+					<div>
+						<p className="flex items-center gap-2 font-display text-5xl text-brand">
+							<Camera size={36} className="text-sunny" /> {photoCountdown}
+						</p>
+						<p className="text-sm text-white/80">Highlight coming up. Strike a pose!</p>
+					</div>
+				</div>
+			)}
+			{recordingClip && camera && (
+				<div className="absolute bottom-[3%] left-4 z-10 flex items-center gap-2 rounded-2xl bg-ink/70 p-2 pr-3 backdrop-blur">
+					<CameraPreview stream={camera} className="h-16 w-28 rounded-xl" />
+					<span className="flex items-center gap-1.5 text-sm font-bold">
+						<span className="size-2.5 animate-pulse rounded-full bg-flame" /> REC
+					</span>
+				</div>
+			)}
 
 			{buffering && (
 				<div className="absolute top-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink/80 px-4 py-2 text-sm text-white/80 backdrop-blur">
@@ -721,6 +760,7 @@ function SongResults({
 	/** Skips the rest of the results and brings up the next song. */
 	onNext: () => void;
 }) {
+	const clips = useClips().filter((c) => c.queueItemId === item.id).length;
 	// Final scores as phones submit them; live scores until they do.
 	const final = room.results.find((r) => r.queueItemId === item.id)?.scores ?? [];
 	const scores = new Map(
@@ -794,6 +834,11 @@ function SongResults({
 								})}
 							</div>
 						</div>
+					)}
+					{clips > 0 && (
+						<p className="flex items-center gap-2 text-white/80">
+							<Camera size={18} className="text-sunny" /> {clips} {clips === 1 ? "highlight" : "highlights"} captured
+						</p>
 					)}
 					<div className="flex flex-wrap items-center justify-between gap-3">
 						<p className="text-sm text-white/50">

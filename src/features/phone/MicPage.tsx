@@ -14,6 +14,7 @@ import { useLobby } from "../lobby/useLobby";
 import { WhosSinging } from "../parts/WhosSinging";
 import { MicButton, MyVolume } from "./PhoneParty";
 import { TurnCue } from "./TurnCue";
+import { PhotoCountdown } from "./PhotoCountdown";
 import { ReactionBar } from "../reactions/ReactionBar";
 import { ReactionLayer } from "../reactions/ReactionLayer";
 import { teamScore } from "../../../shared/standings";
@@ -87,6 +88,7 @@ export function MicPage() {
 						<Volume2 size={18} /> Tap to hear the song
 					</button>
 				)}
+				{onStage && <PhotoCountdown />}
 				{onStage && <TurnCue />}
 				{item && <ReactionBar />}
 				{micProblem && (
