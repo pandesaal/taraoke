@@ -116,6 +116,8 @@ export interface RoomState {
 	audio: AudioSettings;
 	/** Most guests allowed: FREE_GUESTS, or PREMIUM_GUESTS when the host's account is Premium. */
 	guestLimit: number;
+	/** Online: everyone hears the song on their own phone, wherever they are. Otherwise one screen plays it in the room. */
+	online: boolean;
 	/** Finished songs, most recent last. */
 	results: SongResult[];
 }
@@ -171,7 +173,7 @@ export interface ClientToServerEvents {
 	/** Server time in ms, for clock sync. */
 	"time:ping": (ack: (serverNow: number) => void) => void;
 
-	"room:create": (options: { name: string; mode: PartyMode }, ack: (result: JoinResult) => void) => void;
+	"room:create": (options: { name: string; mode: PartyMode; online?: boolean }, ack: (result: JoinResult) => void) => void;
 	"room:join": (options: { pin: string; name: string }, ack: (result: JoinResult) => void) => void;
 	"room:resume": (session: Session, ack: (result: JoinResult) => void) => void;
 	"room:leave": () => void;

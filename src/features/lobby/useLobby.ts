@@ -22,7 +22,7 @@ export interface Lobby {
 	/** Final standings of the party that just ended, if it had any songs. */
 	closedSummary: PartySummary | null;
 	socket: LobbySocket;
-	createRoom(name: string, mode: PartyMode): Promise<void>;
+	createRoom(name: string, mode: PartyMode, online?: boolean): Promise<void>;
 	joinRoom(pin: string, name: string): Promise<void>;
 	/** Leaves the party (a guest) or ends it for everyone (the host). */
 	leave(): void;

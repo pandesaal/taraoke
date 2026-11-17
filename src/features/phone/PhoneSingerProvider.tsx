@@ -23,6 +23,7 @@ import { createPitchTrail } from "../scoring/pitchTrail";
 import { createScorer } from "../scoring/score";
 import { useLobby, useSingerUpdates } from "../lobby/useLobby";
 import { PhoneSingerContext, type OtherSinger, type PhoneSinger } from "./usePhoneSinger";
+import { usePhoneAudio } from "./usePhoneAudio";
 
 // Live updates go out this often.
 const UPDATE_MS = 100;
@@ -160,10 +161,20 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		micOnRef.current = micOn;
 	}, [micOn]);
 
+	// Online, the song comes out of this phone; otherwise out of the host's speakers.
+	const online = room?.online === true;
+	const { audioRef, deviceVolume, setDeviceVolume, blocked: audioBlocked, unlock: unlockAudio } = usePhoneAudio({
+		enabled: online && Boolean(song?.bgmSrc),
+		playback,
+		getTimeMs,
+		shift,
+		partyVolume: room?.audio.volume ?? 1,
+	});
+
 	useEffect(() => {
 		const reported = mic.status === "listening" ? micLatency() : null;
-		if (reported) latency.setReported(reported.inputMs + HOST_OUTPUT_LATENCY_MS);
-	}, [mic.status, micLatency, latency]);
+		if (reported) latency.setReported(reported.inputMs + (online ? reported.outputMs : HOST_OUTPUT_LATENCY_MS));
+	}, [mic.status, micLatency, latency, online]);
 
 	const getHeardMs = useCallback(() => {
 		const inputMs = micLatency()?.inputMs ?? DEFAULT_INPUT_LATENCY_MS;
@@ -175,12 +186,13 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 			stopMic();
 			setMicWanted(false);
 		} else {
-			// From the tap, which browsers require for mic access.
+			// From the tap, which browsers require for mic access (and, online, for sound).
 			stopMic();
 			void startMic();
 			setMicWanted(true);
+			if (online) unlockAudio();
 		}
-	}, [micOn, startMic, stopMic]);
+	}, [micOn, startMic, stopMic, online, unlockAudio]);
 
 	const sendFinal = useCallback(
 		(itemId: string, finalScore: number) => {
@@ -275,7 +287,17 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		setShowScreen,
 		showVideo,
 		setShowVideo,
+		online,
+		deviceVolume,
+		setDeviceVolume,
+		audioBlocked,
+		unlockAudio,
 	};
 
-	return <PhoneSingerContext.Provider value={value}>{children}</PhoneSingerContext.Provider>;
+	return (
+		<PhoneSingerContext.Provider value={value}>
+			{online && song?.bgmSrc && <audio ref={audioRef} src={song.bgmSrc} preload="auto" />}
+			{children}
+		</PhoneSingerContext.Provider>
+	);
 }

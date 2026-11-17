@@ -1,5 +1,5 @@
 // Volume, key and speed of the backing track. Anyone in the party can change them.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Lock, Minus, Plus } from "lucide-react";
 import { AUDIO_RANGE, DEFAULT_AUDIO, type AudioSettings, type RoomState } from "../../../shared/events";
 import { useLobby } from "../lobby/useLobby";
@@ -13,12 +13,13 @@ const LABELS: Record<Key, { label: string; show: (value: number) => string }> = 
 	speed: { label: "Speed", show: (v) => `${Math.round(v * 100)}%` },
 };
 
-function SliderRow({ name, audio, disabled }: { name: Key; audio: AudioSettings; disabled: boolean }) {
+function SliderRow({ name, label, audio, disabled }: { name: Key; label?: string; audio: AudioSettings; disabled: boolean }) {
 	const { socket } = useLobby();
 	const { min, max, step } = AUDIO_RANGE[name];
 	// Shown until the party's value moves off `base`, so quick taps build on each other.
 	const [pending, setPending] = useState<{ value: number; base: number } | null>(null);
 	const value = pending && pending.base === audio[name] ? pending.value : audio[name];
+	const shown = label ?? LABELS[name].label;
 	const set = (next: number) => {
 		const clamped = Number(Math.min(max, Math.max(min, next)).toFixed(4));
 		setPending({ value: clamped, base: audio[name] });
@@ -28,11 +29,11 @@ function SliderRow({ name, audio, disabled }: { name: Key; audio: AudioSettings;
 		"flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/80 transition hover:bg-white/10 disabled:cursor-default disabled:opacity-30";
 	return (
 		<div className={`grid grid-cols-[6rem_1fr] items-center gap-3 ${disabled ? "opacity-50" : ""}`}>
-			<span className="text-sm">{LABELS[name].label}</span>
+			<span className="text-sm">{shown}</span>
 			<div className="flex flex-col">
 				<span className="text-center text-xs text-white/70 tabular-nums">{LABELS[name].show(value)}</span>
 				<div className="flex items-center gap-1">
-					<button type="button" className={button} disabled={disabled || value <= min} onClick={() => set(value - step)} aria-label={`Lower ${LABELS[name].label}`}>
+					<button type="button" className={button} disabled={disabled || value <= min} onClick={() => set(value - step)} aria-label={`Lower ${shown}`}>
 						<Minus size={16} />
 					</button>
 					<input
@@ -43,10 +44,10 @@ function SliderRow({ name, audio, disabled }: { name: Key; audio: AudioSettings;
 						value={value}
 						disabled={disabled}
 						onChange={(event) => set(Number(event.target.value))}
-						aria-label={LABELS[name].label}
+						aria-label={shown}
 						className="h-1 w-full cursor-pointer accent-pink disabled:cursor-default"
 					/>
-					<button type="button" className={button} disabled={disabled || value >= max} onClick={() => set(value + step)} aria-label={`Raise ${LABELS[name].label}`}>
+					<button type="button" className={button} disabled={disabled || value >= max} onClick={() => set(value + step)} aria-label={`Raise ${shown}`}>
 						<Plus size={16} />
 					</button>
 				</div>
@@ -55,7 +56,17 @@ function SliderRow({ name, audio, disabled }: { name: Key; audio: AudioSettings;
 	);
 }
 
-export function AudioSettingsPanel({ room }: { room: RoomState }) {
+export function AudioSettingsPanel({
+	room,
+	canSetVolume = true,
+	extra,
+}: {
+	room: RoomState;
+	/** Online, only the host sets the party volume. */
+	canSetVolume?: boolean;
+	/** More controls for the Volume card, like this phone's own volume. */
+	extra?: ReactNode;
+}) {
 	const { socket } = useLobby();
 	const status = room.playback?.status;
 	// Changing the key or speed mid-song would throw everyone's score off.
@@ -77,7 +88,14 @@ export function AudioSettingsPanel({ room }: { room: RoomState }) {
 				<div className="flex flex-col gap-2">
 					<h2 className="font-sans text-base font-semibold">Volume Controls</h2>
 					<div className={card}>
-						<SliderRow name="volume" audio={room.audio} disabled={false} />
+						<SliderRow
+							name="volume"
+							label={room.online ? "Party volume" : undefined}
+							audio={room.audio}
+							disabled={!canSetVolume}
+						/>
+						{!canSetVolume && <p className="text-sm text-white/60">The host sets the party volume.</p>}
+						{extra}
 					</div>
 				</div>
 				<div className="flex flex-col gap-2">

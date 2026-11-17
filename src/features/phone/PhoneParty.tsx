@@ -15,6 +15,7 @@ import { PartyStandings } from "../scores/Standings";
 import { AudioSettingsPanel } from "../audio/AudioSettings";
 import { ProfileButton } from "../account/ProfileButton";
 import { PhoneSingerProvider } from "./PhoneSingerProvider";
+import { usePhoneSinger } from "./usePhoneSinger";
 
 export function PhoneParty() {
 	const { status, room, me, leave } = useLobby();
@@ -97,11 +98,35 @@ function TabBar() {
 
 export function PhoneAudio() {
 	const { room } = useLobby();
+	const { deviceVolume, setDeviceVolume } = usePhoneSinger();
 	if (!room) return null;
 	return (
 		<main className="p-4 [&_h1]:text-4xl">
-			<AudioSettingsPanel room={room} />
+			<AudioSettingsPanel
+				room={room}
+				canSetVolume={!room.online}
+				extra={room.online && <MyVolume value={deviceVolume} onChange={setDeviceVolume} />}
+			/>
 		</main>
+	);
+}
+
+/** Online: how loud the song is on this phone, on top of the party volume. */
+export function MyVolume({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+	return (
+		<label className="grid grid-cols-[6rem_1fr_3rem] items-center gap-3 text-sm">
+			My volume
+			<input
+				type="range"
+				min={0}
+				max={1}
+				step={0.05}
+				value={value}
+				onChange={(event) => onChange(Number(event.target.value))}
+				className="h-1 w-full cursor-pointer accent-pink"
+			/>
+			<span className="text-right text-xs text-white/70 tabular-nums">{Math.round(value * 100)}%</span>
+		</label>
 	);
 }
 

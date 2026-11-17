@@ -77,6 +77,7 @@ export function CreatePartyPage() {
 	const [invited, setInvited] = useState<Set<string>>(new Set());
 	const navigate = useNavigate();
 	const [mode, setMode] = useState<PartyMode>("group");
+	const [online, setOnline] = useState(false);
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -91,7 +92,7 @@ export function CreatePartyPage() {
 		setError(null);
 		try {
 			setPendingInvites([...invited]);
-			await createRoom(name, mode);
+			await createRoom(name, mode, online);
 			navigate("/host/party");
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
@@ -151,6 +152,28 @@ export function CreatePartyPage() {
 								/>
 							</label>
 						</div>
+
+						<fieldset className="flex flex-col gap-4">
+							<legend className="mb-3 text-lg">Where's everyone?</legend>
+							{[
+								{ value: false, label: "Together", description: "This screen plays the song for the room." },
+								{ value: true, label: "Online", description: "Everyone hears the song on their own phone, wherever they are." },
+							].map((option) => (
+								<label key={option.label} className="flex w-fit cursor-pointer items-start gap-3">
+									<input
+										type="radio"
+										name="place"
+										checked={online === option.value}
+										onChange={() => setOnline(option.value)}
+										className="mt-1.5 size-4 accent-magenta"
+									/>
+									<span>
+										<span className="block text-lg">{option.label}</span>
+										<span className="block text-sm text-white/60">{option.description}</span>
+									</span>
+								</label>
+							))}
+						</fieldset>
 
 						{account && <InvitePicker chosen={invited} setChosen={setInvited} />}
 

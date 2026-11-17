@@ -130,6 +130,11 @@ function IdleStage({ room }: { room: RoomState }) {
 			</div>
 			<JoinQr url={joinUrl(room.pin)} pin={room.pin} size={220} />
 			<p className="text-white/60">Add songs from your phone or from Discover to start singing.</p>
+			{room.online && (
+				<p className="max-w-md text-sm text-white/60">
+					Online party: everyone hears the song on their own phone, so friends can join from anywhere.
+				</p>
+			)}
 		</div>
 	);
 }

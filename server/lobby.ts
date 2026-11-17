@@ -263,6 +263,7 @@ export function attachLobby(io: LobbyServer) {
 					lineup: null,
 					audio: { ...DEFAULT_AUDIO },
 					guestLimit: FREE_GUESTS,
+					online: options?.online === true,
 					results: [],
 				},
 				tokens: new Map(),
@@ -389,6 +390,8 @@ export function attachLobby(io: LobbyServer) {
 			for (const key of Object.keys(AUDIO_RANGE) as (keyof typeof AUDIO_RANGE)[]) {
 				const value = Number(settings[key]);
 				if (settings[key] === undefined || !Number.isFinite(value) || (songOn && key !== "volume")) continue;
+				// Online, the host sets the party's volume; each phone sets its own on top.
+				if (key === "volume" && room.state.online && !isHost()) continue;
 				const { min, max, step } = AUDIO_RANGE[key];
 				// toFixed drops float noise like 0.8500000001.
 				room.state.audio[key] = Math.min(max, Math.max(min, Number((Math.round(value / step) * step).toFixed(4))));

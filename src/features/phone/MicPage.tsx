@@ -1,7 +1,7 @@
 // The Pocket Mic's main tab: mic switch, score, and the optional second screen.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Eye, EyeOff, Film, Loader2, Pause, Play, Save, SkipForward, TriangleAlert } from "lucide-react";
+import { Eye, EyeOff, Film, Headphones, Loader2, Pause, Play, Save, SkipForward, TriangleAlert, Volume2 } from "lucide-react";
 import { primaryButton, secondaryButton } from "../../components/styles";
 import { useAccount } from "../account/useAccount";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
@@ -12,7 +12,7 @@ import { NoteLane } from "../scoring/NoteLane";
 import { PlayerIcon, Toggle } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
 import { WhosSinging } from "../parts/WhosSinging";
-import { MicButton } from "./PhoneParty";
+import { MicButton, MyVolume } from "./PhoneParty";
 import { TurnCue } from "./TurnCue";
 import { ReactionBar } from "../reactions/ReactionBar";
 import { ReactionLayer } from "../reactions/ReactionLayer";
@@ -27,6 +27,7 @@ export function MicPage() {
 	const { room, me, socket } = useLobby();
 	const singer = usePhoneSinger();
 	const { item, playback, song, micOn, toggleMic, micStatus, score, showScreen, setShowScreen, showVideo, setShowVideo } = singer;
+	const { online, audioBlocked, unlockAudio, deviceVolume, setDeviceVolume } = singer;
 	if (!room) return null;
 
 	const command = (c: "play" | "pause") => socket.emit("playback:command", c);
@@ -59,6 +60,11 @@ export function MicPage() {
 						</p>
 					)}
 					{!micOn && <p className="text-sm text-white/60">Turn your mic on below to sing along.</p>}
+					{online && (
+						<p className="flex items-center gap-2 text-sm text-white/60">
+							<Headphones size={16} /> Online party: the song plays on your phone. Headphones help your mic hear only you.
+						</p>
+					)}
 					<div className="mt-2 w-full max-w-sm text-left">
 						<WhosSinging room={room} canToggle={(player) => player.id === me?.id} />
 						<p className="mt-2 text-sm text-white/50">Tap your name to sing this one or sit it out.</p>
@@ -76,6 +82,11 @@ export function MicPage() {
 			)}
 
 			<div className="sticky bottom-0 flex flex-col gap-3 bg-ink-900/95 px-4 pt-3 pb-9 backdrop-blur">
+				{audioBlocked && (
+					<button type="button" onClick={unlockAudio} className={`${primaryButton} w-full`}>
+						<Volume2 size={18} /> Tap to hear the song
+					</button>
+				)}
 				{onStage && <TurnCue />}
 				{item && <ReactionBar />}
 				{micProblem && (
@@ -104,6 +115,7 @@ export function MicPage() {
 						)}
 					</div>
 				</div>
+				{online && onStage && <MyVolume value={deviceVolume} onChange={setDeviceVolume} />}
 				{onStage && playback?.status !== "finished" && (
 					<div className="flex items-center justify-center gap-6 text-sm text-white/70">
 						<label className="flex items-center gap-2">

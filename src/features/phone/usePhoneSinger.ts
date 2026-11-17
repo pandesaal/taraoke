@@ -43,6 +43,14 @@ export interface PhoneSinger {
 	setShowScreen: (show: boolean) => void;
 	showVideo: boolean;
 	setShowVideo: (show: boolean) => void;
+	/** Online party: this phone plays the song itself. */
+	online: boolean;
+	/** This phone's own volume (0 to 1), on top of the party's. */
+	deviceVolume: number;
+	setDeviceVolume: (volume: number) => void;
+	/** The browser wants a tap before it plays the song. */
+	audioBlocked: boolean;
+	unlockAudio: () => void;
 }
 
 export const PhoneSingerContext = createContext<PhoneSinger | null>(null);

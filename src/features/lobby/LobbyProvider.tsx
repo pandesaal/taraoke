@@ -86,8 +86,8 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 	}, [session, remember]);
 
 	const createRoom = useCallback(
-		async (name: string, mode: PartyMode) =>
-			settle(await request((ack) => socket.emit("room:create", { name, mode }, ack))),
+		async (name: string, mode: PartyMode, online = false) =>
+			settle(await request((ack) => socket.emit("room:create", { name, mode, online }, ack))),
 		[settle],
 	);
 
