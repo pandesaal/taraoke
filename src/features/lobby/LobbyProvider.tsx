@@ -1,6 +1,7 @@
 // The device's party connection: create or join, the live RoomState, and reconnecting.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { JoinResult, PartyMode, RoomState, Session } from "../../../shared/events";
+import { partySummary, type PartySummary } from "../../../shared/standings";
 import { saveSession, savedSession } from "../../lib/device";
 import { startClockSync } from "../../lib/serverClock";
 import { socket } from "../../lib/socket";
@@ -18,6 +19,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 	const [room, setRoom] = useState<RoomState | null>(null);
 	const [status, setStatus] = useState<LobbyStatus>(() => (savedSession() ? "resuming" : "none"));
 	const [closedReason, setClosedReason] = useState<string | null>(null);
+	const [closedSummary, setClosedSummary] = useState<PartySummary | null>(null);
 
 	const remember = useCallback((next: Session | null) => {
 		saveSession(next);
@@ -30,6 +32,7 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 			remember(result.session);
 			setRoom(result.state);
 			setClosedReason(null);
+			setClosedSummary(null);
 			setStatus("connected");
 		},
 		[remember],
@@ -39,10 +42,11 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 
 	useEffect(() => {
 		const onState = (state: RoomState) => setRoom(state);
-		const onClosed = (reason: string) => {
+		const onClosed = (reason: string, summary?: PartySummary) => {
 			remember(null);
 			setRoom(null);
 			setClosedReason(reason);
+			setClosedSummary(summary ?? null);
 			setStatus("none");
 			socket.disconnect();
 		};
@@ -95,6 +99,8 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 	const leave = useCallback(() => {
 		const host = room?.players.find((p) => p.id === session?.playerId)?.role === "host";
 		socket.emit(host ? "room:end" : "room:leave");
+		// The host disconnects before the server's summary could arrive.
+		setClosedSummary(host && room ? partySummary(room) : null);
 		remember(null);
 		setRoom(null);
 		setStatus("none");
@@ -104,8 +110,8 @@ export function LobbyProvider({ children }: { children: ReactNode }) {
 	const me = room?.players.find((p) => p.id === session?.playerId) ?? null;
 
 	const value = useMemo<Lobby>(
-		() => ({ status, room, me, closedReason, socket, createRoom, joinRoom, leave }),
-		[status, room, me, closedReason, createRoom, joinRoom, leave],
+		() => ({ status, room, me, closedReason, closedSummary, socket, createRoom, joinRoom, leave }),
+		[status, room, me, closedReason, closedSummary, createRoom, joinRoom, leave],
 	);
 
 	return <LobbyContext.Provider value={value}>{children}</LobbyContext.Provider>;

@@ -11,6 +11,7 @@ import { ConfirmModal, Modal } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
 import { NowSinging, UpNext } from "../queue/QueueList";
 import { SongPicker } from "../queue/SongPicker";
+import { PartyStandings } from "../scores/Standings";
 import { PhoneSingerProvider } from "./PhoneSingerProvider";
 
 export function PhoneParty() {
@@ -97,7 +98,7 @@ export function PhoneDiscover() {
 }
 
 export function PhoneQueue() {
-	const { room } = useLobby();
+	const { room, me } = useLobby();
 	const [sharing, setSharing] = useState(false);
 	if (!room) return null;
 	const url = joinUrl(room.pin);
@@ -119,6 +120,9 @@ export function PhoneQueue() {
 			{room.current ? <NowSinging room={room} /> : <p className="px-4 pt-6 text-white/60">Nothing is playing yet.</p>}
 			<div className="px-4">
 				<UpNext room={room} />
+			</div>
+			<div className="px-4">
+				<PartyStandings room={room} meId={me?.id} />
 			</div>
 			<button type="button" onClick={() => void share()} className={`${primaryButton} mx-auto mt-auto`}>
 				Share QR Code <Share size={16} />

@@ -22,6 +22,9 @@ import { useLobby, useSingerUpdates } from "../lobby/useLobby";
 import { joinUrl } from "../../lib/device";
 import { onHostCommand } from "./hostCommands";
 import { SongCover } from "../../components/SongCover";
+import { partySummary, teamScore } from "../../../shared/standings";
+import { useCountUp } from "../scoring/useCountUp";
+import { Leaderboard, TeamMeter } from "../scores/Standings";
 import { useParts } from "../parts/useParts";
 import { PartSinger, WhosSinging } from "../parts/WhosSinging";
 
@@ -43,6 +46,8 @@ const RESULTS_MS = 12_000;
 const SCOREBOARD_REFRESH_MS = 250;
 // Singers who haven't sent an update for this long have dropped off the live scoreboard.
 const SINGER_STALE_MS = 5000;
+// The team score counts up this long on the results.
+const REVEAL_MS = 2500;
 
 type LiveSinger = SingerUpdate & { receivedAt: number };
 
@@ -570,22 +575,14 @@ function SongStage({ item, song, room }: SongStageProps) {
 	);
 }
 
-/** Average over the singers who actually sang: one score for all (Normal mode). */
-function teamScore(scores: { score: number; sang: boolean }[]) {
-	const sang = scores.filter((s) => s.sang);
-	return sang.length ? Math.round(sang.reduce((sum, s) => sum + s.score, 0) / sang.length) : null;
-}
-
 function LiveScores({ room, singers }: { room: RoomState; singers: LiveSinger[] }) {
 	if (singers.length === 0) return null;
 	const player = (id: string) => room.players.find((p) => p.id === id);
 
 	if (!room.versus) {
-		const team = teamScore(singers);
 		return (
-			<div className="absolute top-4 right-4 rounded-2xl bg-ink/70 px-5 py-3 text-center backdrop-blur">
-				<p className="text-sm text-white/70">Team score</p>
-				<p className="font-display text-4xl text-brand tabular-nums">{team ?? "–"}</p>
+			<div className="absolute top-4 right-4 w-64 rounded-2xl bg-ink/70 px-5 py-3 backdrop-blur">
+				<TeamMeter score={teamScore(singers)} />
 			</div>
 		);
 	}
@@ -633,10 +630,16 @@ function SongResults({
 	for (const s of final) scores.set(s.playerId, s);
 	const all = [...scores.values()].filter((s) => s.sang);
 	const player = (id: string) => room.players.find((p) => p.id === id);
+	// Counted up for the reveal.
+	const team = useCountUp(room.versus ? null : teamScore(all), REVEAL_MS);
+	const standings = partySummary(room).standings;
 
 	return (
 		<div className="absolute inset-0 z-10 flex items-center justify-center bg-ink/85 p-6 backdrop-blur-md">
-			<div className="w-full max-w-xl animate-pop-in overflow-hidden rounded-3xl bg-ink-900/90 ring-1 ring-white/5">
+			<div
+				className={`w-full animate-pop-in overflow-hidden rounded-3xl bg-ink-900/90 ring-1 ring-white/5 ${
+					room.versus && standings.length > 0 ? "max-w-4xl" : "max-w-xl"
+				}`}>
 				<div className="bg-brand px-8 py-5">
 					<p className="font-display text-3xl tracking-wide">Song finished</p>
 					<p className="truncate text-lg text-white/90">{item.title}</p>
@@ -647,30 +650,44 @@ function SongResults({
 							Nobody sang this one. Turn a Pocket Mic on next time!
 						</p>
 					) : room.versus ? (
-						<ol className="flex flex-col gap-3">
-							{[...all]
-								.sort((a, b) => b.score - a.score)
-								.map((s, rank) => {
-									const who = player(s.playerId);
-									return (
-										<li key={s.playerId} className="flex items-center gap-4 text-2xl">
-											<span className="w-6 font-display text-white/80">{rank + 1}</span>
-											{who && <PlayerIcon player={who} size={36} />}
-											<span className="flex-1 truncate">{who?.name ?? "Someone"}</span>
-											{rank === 0 && <Crown size={22} className="text-sunny" />}
-											<span className="font-display text-3xl text-brand tabular-nums">
-												{s.score}
-											</span>
-										</li>
-									);
-								})}
-						</ol>
+						<div className="grid gap-8 md:grid-cols-2">
+							<section className="flex flex-col gap-3">
+								<h3 className="text-2xl text-white/80">This song</h3>
+								<ol className="flex flex-col gap-3">
+									{[...all]
+										.sort((a, b) => b.score - a.score)
+										.map((s, rank) => {
+											const who = player(s.playerId);
+											return (
+												<li key={s.playerId} className="flex items-center gap-4 text-2xl">
+													<span className="w-6 font-display text-white/80">{rank + 1}</span>
+													{who && <PlayerIcon player={who} size={36} />}
+													<span className="flex-1 truncate">{who?.name ?? "Someone"}</span>
+													{rank === 0 && <Crown size={22} className="text-sunny" />}
+													<span className="font-display text-3xl text-brand tabular-nums">
+														{s.score}
+													</span>
+												</li>
+											);
+										})}
+								</ol>
+							</section>
+							{standings.length > 0 && (
+								<section className="flex flex-col gap-3">
+									<h3 className="text-2xl text-white/80">Party leaderboard</h3>
+									<Leaderboard standings={standings} size="large" />
+								</section>
+							)}
+						</div>
 					) : (
 						<div className="text-center">
 							<p className="text-lg text-white/70">Team score</p>
 							<p className="font-display text-8xl leading-none text-brand tabular-nums">
-								{teamScore(all)}
+								{Math.round(team)}
 							</p>
+							<div className="mx-auto mt-3 h-3 max-w-sm overflow-hidden rounded-full bg-white/15">
+								<div className="h-full rounded-full bg-brand" style={{ width: `${team}%` }} />
+							</div>
 							<div className="mt-4 flex justify-center gap-2">
 								{all.map((s) => {
 									const who = player(s.playerId);

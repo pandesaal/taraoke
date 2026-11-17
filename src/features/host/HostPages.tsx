@@ -9,6 +9,7 @@ import { ConfirmModal, PlayerIcon, Toggle } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
 import { NowSinging, UpNext } from "../queue/QueueList";
 import { SongPicker } from "../queue/SongPicker";
+import { PartyStandings } from "../scores/Standings";
 
 const page = "mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6";
 
@@ -28,6 +29,7 @@ export function HostQueue() {
 		<main className={`${page} max-w-3xl`}>
 			<NowSinging room={room} />
 			<UpNext room={room} />
+			<PartyStandings room={room} />
 		</main>
 	);
 }

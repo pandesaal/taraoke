@@ -10,6 +10,7 @@ import {
 	type ServerToClientEvents,
 	type Session,
 } from "../shared/events.ts";
+import { partySummary } from "../shared/standings.ts";
 
 type LobbyServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type LobbySocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -74,7 +75,8 @@ export function attachLobby(io: LobbyServer) {
 	const broadcast = (room: Room) => io.to(room.state.pin).emit("room:state", room.state);
 
 	const closeRoom = (room: Room, reason: string) => {
-		io.to(room.state.pin).emit("room:closed", reason);
+		// Everyone gets the final standings.
+		io.to(room.state.pin).emit("room:closed", reason, partySummary(room.state));
 		io.in(room.state.pin).socketsLeave(room.state.pin);
 		for (const timer of room.leaving.values()) clearTimeout(timer);
 		rooms.delete(room.state.pin);

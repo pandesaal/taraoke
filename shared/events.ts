@@ -1,4 +1,5 @@
 // Types shared by the React client (src/) and the lobby server (server/).
+import type { PartySummary } from "./standings.ts";
 
 export type Role = "host" | "singer";
 
@@ -116,7 +117,7 @@ export type PlaybackCommand = "play" | "pause" | "restart";
 export interface ServerToClientEvents {
 	"room:state": (state: RoomState) => void;
 	/** The party ended, or this device was removed from it. */
-	"room:closed": (reason: string) => void;
+	"room:closed": (reason: string, summary?: PartySummary) => void;
 	/** Sent to the host only: someone couldn't join because the party is full. */
 	"room:full": (name: string) => void;
 	/** Sent to the host only: someone asked to play, pause or restart. */

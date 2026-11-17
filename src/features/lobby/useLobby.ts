@@ -1,6 +1,7 @@
 // The device's party connection, provided by <LobbyProvider> (LobbyProvider.tsx).
 import { createContext, useContext, useEffect } from "react";
 import type { JoinErrorCode, PartyMode, Player, RoomState, SingerUpdate } from "../../../shared/events";
+import type { PartySummary } from "../../../shared/standings";
 import { socket, type LobbySocket } from "../../lib/socket";
 
 export type LobbyStatus =
@@ -18,6 +19,8 @@ export interface Lobby {
 	me: Player | null;
 	/** Why the last party ended for this device, to tell the user. */
 	closedReason: string | null;
+	/** Final standings of the party that just ended, if it had any songs. */
+	closedSummary: PartySummary | null;
 	socket: LobbySocket;
 	createRoom(name: string, mode: PartyMode): Promise<void>;
 	joinRoom(pin: string, name: string): Promise<void>;

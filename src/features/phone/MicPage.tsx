@@ -13,6 +13,10 @@ import { useLobby } from "../lobby/useLobby";
 import { WhosSinging } from "../parts/WhosSinging";
 import { MicButton } from "./PhoneParty";
 import { TurnCue } from "./TurnCue";
+import { teamScore } from "../../../shared/standings";
+import { TeamMeter } from "../scores/Standings";
+
+const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10] ?? "th"}`;
 import { useFollowVideo } from "./useFollowVideo";
 import { usePhoneSinger, type OtherSinger } from "./usePhoneSinger";
 
@@ -122,6 +126,8 @@ function SongFinished() {
 	const result = room.results.find((r) => r.queueItemId === room.current?.id);
 	const mine = result?.scores.find((s) => s.playerId === me?.id);
 	const next = room.queue[0];
+	const ranked = (result?.scores ?? []).filter((s) => s.sang).sort((a, b) => b.score - a.score);
+	const place = ranked.findIndex((s) => s.playerId === me?.id);
 
 	return (
 		<div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
@@ -131,6 +137,11 @@ function SongFinished() {
 				<p className="flex flex-col items-center">
 					<span className="text-white/60">Your score</span>
 					<span className="font-display text-7xl leading-none text-brand tabular-nums">{mine.score}</span>
+					{room.versus && place !== -1 && ranked.length > 1 && (
+						<span className="mt-2 text-lg">
+							{place === 0 ? "You won this one!" : `You placed ${ordinal(place + 1)} of ${ranked.length}`}
+						</span>
+					)}
 				</p>
 			) : (
 				<p className="text-white/60">You sat this one out. Check the big screen for the results!</p>
@@ -216,12 +227,9 @@ function Scoreboard({ singers, versus }: { singers: OtherSinger[]; versus: boole
 	const player = (id: string) => room.players.find((p) => p.id === id);
 
 	if (!versus) {
-		const sang = singers.filter((s) => s.sang);
-		const team = sang.length ? Math.round(sang.reduce((sum, s) => sum + s.score, 0) / sang.length) : null;
 		return (
-			<div className="flex items-center justify-between px-5 py-4">
-				<h2 className="text-2xl">Team score</h2>
-				<span className="font-display text-4xl text-brand tabular-nums">{team ?? "–"}</span>
+			<div className="px-5 py-4">
+				<TeamMeter score={teamScore(singers)} />
 			</div>
 		);
 	}

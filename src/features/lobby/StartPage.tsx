@@ -1,9 +1,11 @@
 // "How will you be playing?": where a device lands whenever it isn't in a party.
+import { useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { MicVocal, Monitor, User, type LucideIcon } from "lucide-react";
 import logo from "../../assets/logo.png";
 import { Splash } from "../../components/Splash";
 import { canHost } from "../../lib/device";
+import { PartyOverModal } from "../scores/Standings";
 import { useLobby } from "./useLobby";
 
 type DeviceRole = "host" | "mic" | "solo";
@@ -44,7 +46,8 @@ const ROLES: RoleOption[] = [
 
 export function StartPage() {
 	const navigate = useNavigate();
-	const { status, me, closedReason } = useLobby();
+	const { status, me, closedReason, closedSummary } = useLobby();
+	const [summarySeen, setSummarySeen] = useState<typeof closedSummary>(null);
 
 	if (status === "resuming") return <Splash />;
 	if (me) return <Navigate to={me.role === "host" ? "/host/party" : "/party"} replace />;
@@ -61,6 +64,9 @@ export function StartPage() {
 			</div>
 
 			{closedReason && <p className="rounded-full bg-ink-700 px-5 py-2 text-white/80">{closedReason}</p>}
+			{closedSummary && closedSummary.songs > 0 && summarySeen !== closedSummary && (
+				<PartyOverModal summary={closedSummary} onClose={() => setSummarySeen(closedSummary)} />
+			)}
 
 			<ul className={`grid w-full max-w-4xl gap-4 ${roles.length === 3 ? "md:grid-cols-3" : "sm:grid-cols-2"}`}>
 				{roles.map(({ role, title, description, icon: Icon, to }) => (
