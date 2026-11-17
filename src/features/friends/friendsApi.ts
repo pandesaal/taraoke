@@ -1,4 +1,4 @@
-import type { FriendsList, PublicProfile, PublicUser, Relation } from "../../../shared/accounts";
+import type { FriendGroup, FriendsList, PublicProfile, PublicUser, Relation } from "../../../shared/accounts";
 import { SERVER_URL } from "../../lib/serverUrl";
 
 export type FoundUser = PublicUser & { relation: Relation };
@@ -28,3 +28,23 @@ export const removeFriend = (userId: string) =>
 
 /** Where a friend code's QR points. */
 export const friendCodeUrl = (code: string) => `${location.origin}/add/${code}`;
+
+const groupsCall = (path: string, method: string, body?: unknown) =>
+	call<{ groups: FriendGroup[] }>(path, {
+		method,
+		...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+	}).then((r) => r.groups);
+
+export const getGroups = () => groupsCall("/groups", "GET");
+export const createGroup = (name: string, memberIds: string[]) => groupsCall("/groups", "POST", { name, memberIds });
+export const updateGroup = (id: string, name: string, memberIds: string[]) =>
+	groupsCall(`/groups/${encodeURIComponent(id)}`, "PUT", { name, memberIds });
+export const deleteGroup = (id: string) => groupsCall(`/groups/${encodeURIComponent(id)}`, "DELETE");
+
+/** Adds `id` to the set, or takes it out. */
+export const toggled = (set: ReadonlySet<string>, id: string) => {
+	const next = new Set(set);
+	if (next.has(id)) next.delete(id);
+	else next.add(id);
+	return next;
+};

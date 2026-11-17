@@ -1,12 +1,12 @@
 // The host picks friends to invite to the party (like the "Add friends to party" mockup).
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Check, Loader2, Send } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import type { PublicUser } from "../../../shared/accounts";
 import { primaryButton } from "../../components/styles";
-import { Avatar } from "../account/Avatar";
 import { useAccount } from "../account/useAccount";
-import { getFriends } from "../friends/friendsApi";
+import { getFriends, toggled } from "../friends/friendsApi";
+import { FriendChecklist } from "../friends/FriendChecklist";
 import { Modal } from "../lobby/ui";
 import { useSocial } from "./useSocial";
 
@@ -22,13 +22,7 @@ export function InviteFriendsModal({ pin, onClose }: { pin: string; onClose: () 
 		getFriends().then((list) => setFriends(list.friends), () => setFriends([]));
 	}, []);
 
-	const toggle = (id: string) =>
-		setChosen((current) => {
-			const next = new Set(current);
-			if (next.has(id)) next.delete(id);
-			else next.add(id);
-			return next;
-		});
+	const toggle = (id: string) => setChosen((current) => toggled(current, id));
 
 	const send = async () => {
 		setState("sending");
@@ -64,26 +58,7 @@ export function InviteFriendsModal({ pin, onClose }: { pin: string; onClose: () 
 				</div>
 			) : (
 				<div className="flex flex-col gap-4">
-					<ul className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-2xl bg-ink-700 p-2">
-						{friends.map((friend) => {
-							const on = chosen.has(friend.id);
-							return (
-								<li key={friend.id}>
-									<button
-										type="button"
-										onClick={() => toggle(friend.id)}
-										aria-pressed={on}
-										className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-white/5">
-										<Avatar account={friend} size={36} />
-										<span className="flex-1 truncate">{friend.displayName}</span>
-										<span className={`flex size-6 items-center justify-center rounded-md border-2 ${on ? "border-magenta bg-magenta" : "border-pink/60"}`}>
-											{on && <Check size={14} strokeWidth={3} />}
-										</span>
-									</button>
-								</li>
-							);
-						})}
-					</ul>
+					<FriendChecklist friends={friends} chosen={chosen} onToggle={toggle} />
 					{error && <p className="text-sm text-pink">{error}</p>}
 					<button type="button" onClick={() => void send()} disabled={chosen.size === 0 || state === "sending"} className={primaryButton}>
 						{state === "sending" ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}

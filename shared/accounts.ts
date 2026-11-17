@@ -41,6 +41,15 @@ export interface PublicProfile {
 	scoresHidden: boolean;
 }
 
+/** A named set of your friends, for hosting them all at once. */
+export interface FriendGroup {
+	id: string;
+	name: string;
+	members: PublicUser[];
+}
+
+export const GROUP_NAME_MAX_LENGTH = 24;
+
 export const FRIEND_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
 
 /** A song an account sang in a party. */

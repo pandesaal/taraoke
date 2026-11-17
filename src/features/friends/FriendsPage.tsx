@@ -2,14 +2,15 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { QRCodeSVG } from "qrcode.react";
-import { Loader2, PartyPopper, Search } from "lucide-react";
+import { Loader2, PartyPopper, Plus, Search } from "lucide-react";
+import { GroupEditor } from "./GroupEditor";
 import { useLobby } from "../lobby/useLobby";
 import { InviteFriendsModal } from "../social/InviteFriendsModal";
-import type { FriendsList, PublicUser } from "../../../shared/accounts";
-import { primaryButton, textField } from "../../components/styles";
+import type { FriendGroup, FriendsList, PublicUser } from "../../../shared/accounts";
+import { primaryButton, secondaryButton, textField } from "../../components/styles";
 import { Avatar } from "../account/Avatar";
 import { useAccount } from "../account/useAccount";
-import { friendCodeUrl, getFriends, searchUsers, userByCode, type FoundUser } from "./friendsApi";
+import { friendCodeUrl, getFriends, getGroups, searchUsers, userByCode, type FoundUser } from "./friendsApi";
 import { RelationButton } from "./RelationButton";
 
 const SEARCH_DELAY_MS = 300;
@@ -42,9 +43,13 @@ export function FriendsPage() {
 	const [code, setCode] = useState("");
 	const [byCode, setByCode] = useState<FoundUser | null>(null);
 	const [codeError, setCodeError] = useState<string | null>(null);
+	const [groups, setGroups] = useState<FriendGroup[]>([]);
+	// The group being edited: an existing one, "new", or none.
+	const [editing, setEditing] = useState<FriendGroup | "new" | null>(null);
 
 	const refresh = useCallback(() => {
 		getFriends().then(setList, () => setList({ friends: [], incoming: [], outgoing: [] }));
+		getGroups().then(setGroups, () => {});
 	}, []);
 	const accountId = account?.id;
 	useEffect(() => {
@@ -154,6 +159,45 @@ export function FriendsPage() {
 						))}
 					</ul>
 				</section>
+			)}
+
+			<section className="flex flex-col gap-2">
+				<div className="flex items-center justify-between gap-3">
+					<h2 className="font-sans text-base font-semibold">Groups</h2>
+					<button type="button" onClick={() => setEditing("new")} className={`${secondaryButton} px-3 py-1 text-sm`}>
+						<Plus size={14} /> New group
+					</button>
+				</div>
+				{groups.length === 0 ? (
+					<p className="text-sm text-white/50">Put friends in a group to invite them all at once when you host.</p>
+				) : (
+					<ul className="flex flex-wrap gap-2">
+						{groups.map((group) => (
+							<li key={group.id}>
+								<button
+									type="button"
+									onClick={() => setEditing(group)}
+									className="flex cursor-pointer items-center gap-2 rounded-full bg-ink-700 py-1.5 pr-4 pl-1.5 hover:bg-ink-600">
+									<span className="flex -space-x-2">
+										{group.members.slice(0, 4).map((m) => (
+											<Avatar key={m.id} account={m} size={26} className="ring-2 ring-ink-700" />
+										))}
+									</span>
+									<span className="font-semibold">{group.name}</span>
+									<span className="text-sm text-white/50">{group.members.length}</span>
+								</button>
+							</li>
+						))}
+					</ul>
+				)}
+			</section>
+			{editing && (
+				<GroupEditor
+					group={editing === "new" ? null : editing}
+					friends={list?.friends ?? []}
+					onSaved={setGroups}
+					onClose={() => setEditing(null)}
+				/>
 			)}
 
 			<div className="grid gap-6 md:grid-cols-[2fr_1fr]">

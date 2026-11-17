@@ -1,5 +1,5 @@
 // Create Party, on the Host Display: Solo or Group, and an optional party name.
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { Loader2 } from "lucide-react";
 import { MAX_GUESTS, type PartyMode } from "../../../shared/events";
@@ -8,6 +8,11 @@ import { Splash } from "../../components/Splash";
 import { primaryButton, secondaryButton } from "../../components/styles";
 import { canHost } from "../../lib/device";
 import { useLobby } from "./useLobby";
+import type { FriendGroup, PublicUser } from "../../../shared/accounts";
+import { useAccount } from "../account/useAccount";
+import { FriendChecklist } from "../friends/FriendChecklist";
+import { getFriends, getGroups, toggled } from "../friends/friendsApi";
+import { setPendingInvites } from "../social/pendingInvites";
 
 const MODES: { mode: PartyMode; label: string; description: string }[] = [
 	{
@@ -18,8 +23,56 @@ const MODES: { mode: PartyMode; label: string; description: string }[] = [
 	{ mode: "solo", label: "Solo", description: "Just you and your phone. Versus Mode starts off." },
 ];
 
+/** Signed-in hosts can invite a group or some friends as the party starts (like the "Add friends to party" mockup). */
+function InvitePicker({ chosen, setChosen }: { chosen: Set<string>; setChosen: (next: Set<string>) => void }) {
+	const [friends, setFriends] = useState<PublicUser[] | null>(null);
+	const [groups, setGroups] = useState<FriendGroup[]>([]);
+	useEffect(() => {
+		getFriends().then((list) => setFriends(list.friends), () => setFriends([]));
+		getGroups().then(setGroups, () => {});
+	}, []);
+	if (!friends || friends.length === 0) return null;
+
+	const toggleGroup = (group: FriendGroup) => {
+		const ids = group.members.map((m) => m.id);
+		const all = ids.length > 0 && ids.every((id) => chosen.has(id));
+		const next = new Set(chosen);
+		for (const id of ids) {
+			if (all) next.delete(id);
+			else next.add(id);
+		}
+		setChosen(next);
+	};
+
+	return (
+		<section className="flex flex-col gap-3">
+			<h2 className="text-lg">Invite friends (optional)</h2>
+			{groups.length > 0 && (
+				<div className="flex flex-wrap gap-2">
+					{groups.map((group) => {
+						const on = group.members.length > 0 && group.members.every((m) => chosen.has(m.id));
+						return (
+							<button
+								key={group.id}
+								type="button"
+								onClick={() => toggleGroup(group)}
+								aria-pressed={on}
+								className={`cursor-pointer rounded-full px-4 py-1.5 text-sm font-semibold transition ${on ? "bg-magenta" : "bg-ink-700 hover:bg-ink-600"}`}>
+								{group.name} · {group.members.length}
+							</button>
+						);
+					})}
+				</div>
+			)}
+			<FriendChecklist friends={friends} chosen={chosen} onToggle={(id) => setChosen(toggled(chosen, id))} />
+		</section>
+	);
+}
+
 export function CreatePartyPage() {
 	const { status, me, createRoom, closedReason } = useLobby();
+	const { account } = useAccount();
+	const [invited, setInvited] = useState<Set<string>>(new Set());
 	const navigate = useNavigate();
 	const [mode, setMode] = useState<PartyMode>("group");
 	const [name, setName] = useState("");
@@ -35,6 +88,7 @@ export function CreatePartyPage() {
 		setBusy(true);
 		setError(null);
 		try {
+			setPendingInvites([...invited]);
 			await createRoom(name, mode);
 			navigate("/host/party");
 		} catch (err) {
@@ -96,12 +150,14 @@ export function CreatePartyPage() {
 							</label>
 						</div>
 
+						{account && <InvitePicker chosen={invited} setChosen={setInvited} />}
+
 						{error && <p className="text-pink">{error}</p>}
 
 						<div className="flex flex-wrap justify-center gap-3">
 							<button type="submit" disabled={busy} className={`${primaryButton} px-8 py-3 text-lg`}>
 								{busy && <Loader2 size={18} className="animate-spin" />}
-								Create Party
+								{invited.size ? `Create Party & invite ${invited.size}` : "Create Party"}
 							</button>
 							<Link to="/" className={secondaryButton}>
 								Back

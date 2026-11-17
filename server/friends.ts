@@ -1,8 +1,11 @@
 // Friends: requests by username or friend code, and public profiles.
+import { randomUUID } from "node:crypto";
 import express, { type Request, type Response } from "express";
 import mongoose from "mongoose";
 import {
 	FRIEND_CODE_PATTERN,
+	GROUP_NAME_MAX_LENGTH,
+	type FriendGroup,
 	type FriendsList,
 	type PublicProfile,
 	type PublicUser,
@@ -154,4 +157,69 @@ friendsRouter.get("/users/:username/profile", async (req: Request<{ username: st
 		scoresHidden,
 	};
 	res.json(profile);
+});
+
+// --- Groups ---
+
+const groupSchema = new mongoose.Schema(
+	{
+		id: { type: String, required: true, unique: true },
+		ownerId: { type: String, required: true, index: true },
+		name: { type: String, required: true },
+		memberIds: { type: [String], default: [] },
+	},
+	{ timestamps: true, versionKey: false },
+);
+const GroupModel = mongoose.model("Group", groupSchema, "groups");
+
+/** The body's name and members, keeping only people who are still your friends. */
+async function groupFields(ownerId: string, body: { name?: unknown; memberIds?: unknown }) {
+	const name = String(body?.name ?? "").trim().slice(0, GROUP_NAME_MAX_LENGTH);
+	const friends = new Set(await friendIds(ownerId));
+	const memberIds = [...new Set(Array.isArray(body?.memberIds) ? body.memberIds.map(String) : [])].filter((id) => friends.has(id));
+	return { name, memberIds };
+}
+
+async function groupsOf(ownerId: string): Promise<FriendGroup[]> {
+	const [groups, friends] = await Promise.all([GroupModel.find({ ownerId }).sort({ createdAt: 1 }).lean(), friendIds(ownerId)]);
+	const current = new Set(friends);
+	const members = await usersById([...new Set(groups.flatMap((g) => g.memberIds))].filter((id) => current.has(id)));
+	const byId = new Map(members.map((m) => [m.id, m]));
+	return groups.map((g) => ({
+		id: g.id,
+		name: g.name,
+		members: g.memberIds.flatMap((id) => byId.get(id) ?? []),
+	}));
+}
+
+friendsRouter.get("/groups", async (req, res) => {
+	const me = await currentUser(req);
+	if (!me) return fail(res, 401, "Sign in first.");
+	res.json({ groups: await groupsOf(me.id) });
+});
+
+friendsRouter.post("/groups", express.json(), async (req, res) => {
+	const me = await currentUser(req);
+	if (!me) return fail(res, 401, "Sign in first.");
+	const fields = await groupFields(me.id, req.body);
+	if (!fields.name) return fail(res, 400, "Give the group a name.");
+	await GroupModel.create({ id: randomUUID(), ownerId: me.id, ...fields });
+	res.status(201).json({ groups: await groupsOf(me.id) });
+});
+
+friendsRouter.put("/groups/:id", express.json(), async (req: Request<{ id: string }>, res) => {
+	const me = await currentUser(req);
+	if (!me) return fail(res, 401, "Sign in first.");
+	const fields = await groupFields(me.id, req.body);
+	if (!fields.name) return fail(res, 400, "Give the group a name.");
+	const updated = await GroupModel.updateOne({ id: req.params.id, ownerId: me.id }, { $set: fields });
+	if (!updated.matchedCount) return fail(res, 404, "That group doesn't exist.");
+	res.json({ groups: await groupsOf(me.id) });
+});
+
+friendsRouter.delete("/groups/:id", async (req: Request<{ id: string }>, res) => {
+	const me = await currentUser(req);
+	if (!me) return fail(res, 401, "Sign in first.");
+	await GroupModel.deleteOne({ id: req.params.id, ownerId: me.id });
+	res.json({ groups: await groupsOf(me.id) });
 });

@@ -27,6 +27,7 @@ import { ConfirmModal } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
 import { sendHostCommand, sendHostSeek } from "./hostCommands";
 import { ProfileButton } from "../account/ProfileButton";
+import { useSendPendingInvites } from "../social/pendingInvites";
 import { HostStage } from "./HostStage";
 
 const BASE = "/host/party";
@@ -39,6 +40,7 @@ const headerLink = ({ isActive }: { isActive: boolean }) =>
 	}`;
 
 export function HostParty() {
+	useSendPendingInvites();
 	const { status, room, me, socket, leave } = useLobby();
 	const location = useLocation();
 	const navigate = useNavigate();
