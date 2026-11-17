@@ -6,6 +6,7 @@ import logo from "../../assets/logo.png";
 import { Splash } from "../../components/Splash";
 import { canHost } from "../../lib/device";
 import { PartyOverModal } from "../scores/Standings";
+import { ProfileButton } from "../account/ProfileButton";
 import { useLobby } from "./useLobby";
 
 type DeviceRole = "host" | "mic" | "solo";
@@ -56,7 +57,12 @@ export function StartPage() {
 	const roles = ROLES.filter((option) => option.role !== "host" || canHost());
 
 	return (
-		<main className="flex min-h-svh flex-col items-center justify-center gap-8 px-4 py-12 text-center">
+		<main className="relative flex min-h-svh flex-col items-center justify-center gap-8 px-4 py-12 text-center">
+			<ProfileButton
+				to="/profile"
+				size={36}
+				className="absolute top-4 right-4 flex size-11 items-center justify-center rounded-full bg-ink-700 text-white/80 transition hover:text-white"
+			/>
 			<img src={logo} alt="" className="size-28 animate-pop-in rounded-[1.75rem] shadow-2xl shadow-pink/30" />
 			<div>
 				<h1 className="text-5xl text-brand md:text-6xl">Tara-oke</h1>

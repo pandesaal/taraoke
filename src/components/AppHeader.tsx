@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AudioLines, BookOpen, Menu, X } from "lucide-react";
 import { Link, NavLink } from "react-router";
 import logo from "../assets/logo.png";
+import { ProfileButton } from "../features/account/ProfileButton";
 
 const LINKS = [
 	{ href: "/solo", label: "Songbook", icon: BookOpen },
@@ -79,13 +80,18 @@ export function AppHeader({ className = "" }: { className?: string }) {
 					))}
 				</nav>
 
+				<ProfileButton
+					to="/profile"
+					size={32}
+					className="ml-auto flex size-10 items-center justify-center rounded-full text-orange transition hover:bg-orange/10 md:ml-0"
+				/>
 				<button
 					type="button"
 					onClick={() => setOpen((value) => !value)}
 					aria-expanded={open}
 					aria-controls={menuId}
 					aria-label={open ? "Close menu" : "Open menu"}
-					className="ml-auto flex size-10 cursor-pointer items-center justify-center rounded-full text-orange transition hover:bg-orange/10 md:hidden">
+					className="flex size-10 cursor-pointer items-center justify-center rounded-full text-orange transition hover:bg-orange/10 md:hidden">
 					{open ? <X size={24} strokeWidth={2.5} /> : <Menu size={24} strokeWidth={2.5} />}
 				</button>
 			</div>

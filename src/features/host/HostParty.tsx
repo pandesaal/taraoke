@@ -26,6 +26,7 @@ import { useQueue } from "../queue/useQueue";
 import { ConfirmModal } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
 import { sendHostCommand, sendHostSeek } from "./hostCommands";
+import { ProfileButton } from "../account/ProfileButton";
 import { HostStage } from "./HostStage";
 
 const BASE = "/host/party";
@@ -120,6 +121,7 @@ export function HostParty() {
 					className={headerLink({ isActive: false })}>
 					<SquarePlus size={22} strokeWidth={2.5} />
 				</button>
+				<ProfileButton to={`${BASE}/profile`} size={26} className={headerLink} />
 				<button
 					type="button"
 					onClick={() => setConfirming("exit")}

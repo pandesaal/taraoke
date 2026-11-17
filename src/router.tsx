@@ -32,6 +32,9 @@ export const router = createBrowserRouter([
 					{ path: "queue", lazy: async () => ({ Component: (await import("./features/host/HostPages")).HostQueue }) },
 					{ path: "settings", lazy: async () => ({ Component: (await import("./features/host/HostPages")).HostSettings }) },
 					{ path: "audio", lazy: async () => ({ Component: (await import("./features/host/HostPages")).HostAudio }) },
+					{ path: "account", lazy: async () => ({ Component: (await import("./features/account/SignInPage")).SignInPage }) },
+					{ path: "profile", lazy: async () => ({ Component: (await import("./features/account/ProfilePage")).ProfilePage }) },
+					{ path: "profile/edit", lazy: async () => ({ Component: (await import("./features/account/EditProfilePage")).EditProfilePage }) },
 				],
 			},
 
@@ -46,6 +49,9 @@ export const router = createBrowserRouter([
 					{ path: "discover", lazy: async () => ({ Component: (await import("./features/phone/PhoneParty")).PhoneDiscover }) },
 					{ path: "queue", lazy: async () => ({ Component: (await import("./features/phone/PhoneParty")).PhoneQueue }) },
 					{ path: "audio", lazy: async () => ({ Component: (await import("./features/phone/PhoneParty")).PhoneAudio }) },
+					{ path: "account", lazy: async () => ({ Component: (await import("./features/account/SignInPage")).SignInPage }) },
+					{ path: "profile", lazy: async () => ({ Component: (await import("./features/account/ProfilePage")).ProfilePage }) },
+					{ path: "profile/edit", lazy: async () => ({ Component: (await import("./features/account/EditProfilePage")).EditProfilePage }) },
 				],
 			},
 
@@ -69,6 +75,16 @@ export const router = createBrowserRouter([
 							]
 						: []),
 					{ path: "pitch", Component: PitchPage },
+				],
+			},
+
+			// Accounts, outside a party.
+			{
+				Component: SiteLayout,
+				children: [
+					{ path: "account", lazy: async () => ({ Component: (await import("./features/account/SignInPage")).SignInPage }) },
+					{ path: "profile", lazy: async () => ({ Component: (await import("./features/account/ProfilePage")).ProfilePage }) },
+					{ path: "profile/edit", lazy: async () => ({ Component: (await import("./features/account/EditProfilePage")).EditProfilePage }) },
 				],
 			},
 

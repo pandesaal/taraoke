@@ -6,6 +6,7 @@ import cors from "cors";
 import express from "express";
 import { Server } from "socket.io";
 import type { ClientToServerEvents, ServerToClientEvents } from "../shared/events.ts";
+import { accountsRouter } from "./accounts.ts";
 import { attachLobby } from "./lobby.ts";
 import { localOnly } from "./localOnly.ts";
 import { connectSongs, songsRouter } from "./songs.ts";
@@ -39,6 +40,7 @@ app.post("/api/transcribe", localOnly, express.raw({ type: "audio/wav", limit: "
 });
 
 app.use("/api/songs", songsRouter);
+app.use("/api/account", accountsRouter);
 
 // Serves the built web app when there is one, so the app and server share one address.
 const WEB_APP = fileURLToPath(new URL("../dist", import.meta.url));

@@ -13,6 +13,7 @@ import { NowSinging, UpNext } from "../queue/QueueList";
 import { SongPicker } from "../queue/SongPicker";
 import { PartyStandings } from "../scores/Standings";
 import { AudioSettingsPanel } from "../audio/AudioSettings";
+import { ProfileButton } from "../account/ProfileButton";
 import { PhoneSingerProvider } from "./PhoneSingerProvider";
 
 export function PhoneParty() {
@@ -37,6 +38,7 @@ export function PhoneParty() {
 							Singing as <span style={{ color: me.color }} className="font-bold [text-shadow:0_0_1px_rgb(0_0_0/0.5)]">{me.name}</span> · PIN {room.pin}
 						</p>
 					</div>
+					<ProfileButton to="/party/profile" size={26} className="rounded-full p-1 text-orange hover:bg-orange/10" />
 					<Link to="/party/audio" aria-label="Audio settings" title="Audio settings" className="rounded-full p-2 text-orange hover:bg-orange/10">
 						<SlidersVertical size={20} />
 					</Link>
