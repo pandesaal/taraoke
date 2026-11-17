@@ -9,6 +9,7 @@ import type { ClientToServerEvents, ServerToClientEvents } from "../shared/event
 import { accountsRouter } from "./accounts.ts";
 import { friendsRouter } from "./friends.ts";
 import { attachLobby } from "./lobby.ts";
+import { attachSocial } from "./social.ts";
 import { localOnly } from "./localOnly.ts";
 import { connectSongs, songsRouter } from "./songs.ts";
 import { prepareWhisper, transcribeToLrc } from "./transcribe.ts";
@@ -65,6 +66,7 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
 });
 
 attachLobby(io);
+attachSocial(io as unknown as Server);
 
 httpServer.listen(PORT, () => {
 	console.log(`Lobby server listening on http://localhost:${PORT}`);

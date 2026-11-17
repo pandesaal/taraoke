@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { QRCodeSVG } from "qrcode.react";
-import { Loader2, Search } from "lucide-react";
+import { Loader2, PartyPopper, Search } from "lucide-react";
+import { useLobby } from "../lobby/useLobby";
+import { InviteFriendsModal } from "../social/InviteFriendsModal";
 import type { FriendsList, PublicUser } from "../../../shared/accounts";
 import { primaryButton, textField } from "../../components/styles";
 import { Avatar } from "../account/Avatar";
@@ -31,6 +33,8 @@ export function UserRow({ user, children }: { user: PublicUser; children?: React
 
 export function FriendsPage() {
 	const { account } = useAccount();
+	const { room, me } = useLobby();
+	const [inviting, setInviting] = useState(false);
 	const [list, setList] = useState<FriendsList | null>(null);
 	const [query, setQuery] = useState("");
 	const [found, setFound] = useState<FoundUser[] | null>(null);
@@ -200,6 +204,22 @@ export function FriendsPage() {
 					)}
 				</section>
 			</div>
+
+			{/* Like the mockup: hosts can invite friends straight from here. */}
+			{room && me?.role === "host" && (
+				<>
+					<button
+						type="button"
+						onClick={() => setInviting(true)}
+						className="fixed right-6 bottom-28 z-20 flex cursor-pointer flex-col items-center gap-1 text-xs">
+						<span className="flex size-14 items-center justify-center rounded-full bg-brand shadow-lg shadow-pink/30">
+							<PartyPopper size={26} />
+						</span>
+						Invite friends to party
+					</button>
+					{inviting && <InviteFriendsModal pin={room.pin} onClose={() => setInviting(false)} />}
+				</>
+			)}
 		</main>
 	);
 }

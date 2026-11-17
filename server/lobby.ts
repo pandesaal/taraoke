@@ -99,6 +99,35 @@ function saveScore(room: Room, userId: string, result: SongResult, playerId: str
 	});
 }
 
+/** Changes the friends features care about (see server/social.ts). */
+export type LobbyEvent =
+	| { type: "party"; pin: string; hostAccountId: string }
+	| { type: "joined"; pin: string; accountId: string }
+	| { type: "closed"; pin: string; hostAccountId: string | null };
+
+let notify: (event: LobbyEvent) => void = () => {};
+export function onLobbyEvent(listener: (event: LobbyEvent) => void) {
+	notify = listener;
+}
+
+const hostOf = (room: Room) => room.state.players.find((p) => p.role === "host");
+
+/** Running parties whose host is signed in to one of these accounts. */
+export function partiesHostedBy(accountIds: Set<string>) {
+	return [...rooms.values()].flatMap((room) => {
+		const hostAccount = hostOf(room)?.account?.id;
+		return hostAccount && accountIds.has(hostAccount)
+			? [{ pin: room.state.pin, name: room.state.name, hostAccountId: hostAccount, guests: guestCount(room) }]
+			: [];
+	});
+}
+
+/** The party with this PIN, if it's running: its name and its host's account. */
+export function partyInfo(pin: string) {
+	const room = rooms.get(pin);
+	return room ? { name: room.state.name, hostAccountId: hostOf(room)?.account?.id ?? null } : null;
+}
+
 let linkAccount: ((session: Session, account: Account) => boolean) | null = null;
 
 /**
@@ -121,6 +150,11 @@ export function attachLobby(io: LobbyServer) {
 		player.account = { id: account.id, avatar: account.avatar, avatarVersion: account.avatarVersion };
 		for (const result of room.state.results) saveScore(room, account.id, result, player.id);
 		broadcast(room);
+		notify(
+			player.role === "host"
+				? { type: "party", pin: room.state.pin, hostAccountId: account.id }
+				: { type: "joined", pin: room.state.pin, accountId: account.id },
+		);
 		return true;
 	};
 
@@ -130,6 +164,7 @@ export function attachLobby(io: LobbyServer) {
 		io.in(room.state.pin).socketsLeave(room.state.pin);
 		for (const timer of room.leaving.values()) clearTimeout(timer);
 		rooms.delete(room.state.pin);
+		notify({ type: "closed", pin: room.state.pin, hostAccountId: hostOf(room)?.account?.id ?? null });
 	};
 
 	const removePlayer = (room: Room, playerId: string) => {
@@ -273,6 +308,8 @@ export function attachLobby(io: LobbyServer) {
 			if (settings?.name !== undefined) room.state.name = cleanName(settings.name, room.state.name);
 			if (typeof settings?.versus === "boolean") room.state.versus = settings.versus;
 			broadcast(room);
+			const hostAccountId = player?.account?.id;
+			if (hostAccountId) notify({ type: "party", pin: room.state.pin, hostAccountId });
 		});
 
 		socket.on("room:kick", (playerId) => {

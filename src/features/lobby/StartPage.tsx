@@ -7,6 +7,7 @@ import { Splash } from "../../components/Splash";
 import { canHost } from "../../lib/device";
 import { PartyOverModal } from "../scores/Standings";
 import { ProfileButton } from "../account/ProfileButton";
+import { FriendParties } from "../social/FriendParties";
 import { useLobby } from "./useLobby";
 
 type DeviceRole = "host" | "mic" | "solo";
@@ -70,6 +71,7 @@ export function StartPage() {
 			</div>
 
 			{closedReason && <p className="rounded-full bg-ink-700 px-5 py-2 text-white/80">{closedReason}</p>}
+			<FriendParties />
 			{closedSummary && closedSummary.songs > 0 && summarySeen !== closedSummary && (
 				<PartyOverModal summary={closedSummary} onClose={() => setSummarySeen(closedSummary)} />
 			)}

@@ -1,7 +1,9 @@
 // The Host Display's pages over the stage: Discover, Queue and Party Settings.
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Trash2 } from "lucide-react";
+import { Trash2, UserPlus } from "lucide-react";
+import { secondaryButton } from "../../components/styles";
+import { InviteFriendsModal } from "../social/InviteFriendsModal";
 import { MAX_GUESTS } from "../../../shared/events";
 import { joinUrl } from "../../lib/device";
 import { JoinQr } from "../lobby/JoinQr";
@@ -50,6 +52,7 @@ export function HostSettings() {
 	const navigate = useNavigate();
 	const [name, setName] = useState(room?.name ?? "");
 	const [ending, setEnding] = useState(false);
+	const [inviting, setInviting] = useState(false);
 	if (!room) return null;
 
 	const guests = room.players.filter((p) => p.role === "singer");
@@ -142,6 +145,10 @@ export function HostSettings() {
 			<div className="flex flex-col items-center gap-3 self-center md:self-start">
 				<JoinQr url={joinUrl(room.pin)} pin={room.pin} size={220} />
 				<p className="text-sm text-white/80">Share this QR for people to join the party.</p>
+				<button type="button" onClick={() => setInviting(true)} className={secondaryButton}>
+					<UserPlus size={16} /> Invite friends
+				</button>
+				{inviting && <InviteFriendsModal pin={room.pin} onClose={() => setInviting(false)} />}
 			</div>
 		</main>
 	);
