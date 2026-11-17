@@ -5,36 +5,107 @@ import type { Playback, QueueItem, RoomState } from "../../../shared/events";
 import { SongCover } from "../../components/SongCover";
 import { playbackTimeMs } from "../../lib/serverClock";
 import { formatTime } from "../../lib/format";
+import { useLobby } from "../lobby/useLobby";
 import { useQueue } from "./useQueue";
 
-/** Thin progress bar that follows the host's playback without re-rendering. */
-export function PlaybackProgress({ playback, className = "" }: { playback: Playback | null; className?: string }) {
+// Arrow keys on the bar jump this far.
+const KEY_STEP_MS = 5000;
+
+/**
+ * Thin progress bar that follows the host's playback without re-rendering. With
+ * `onSeek`, it can be dragged or tapped while a song is playing or paused.
+ */
+export function PlaybackProgress({
+	playback,
+	onSeek,
+	className = "",
+}: {
+	playback: Playback | null;
+	onSeek?: (ms: number) => void;
+	className?: string;
+}) {
 	const barRef = useRef<HTMLDivElement>(null);
+	const trackRef = useRef<HTMLDivElement>(null);
 	const timeRef = useRef<HTMLSpanElement>(null);
 	const totalRef = useRef<HTMLSpanElement>(null);
+	const labelRef = useRef<HTMLSpanElement>(null);
+	// The fraction being dragged to, while dragging.
+	const drag = useRef<number | null>(null);
+	const duration = playback?.durationMs ?? null;
+	const seekable = Boolean(onSeek && duration && (playback?.status === "playing" || playback?.status === "paused"));
+
 	useEffect(() => {
 		let frame = 0;
 		const tick = () => {
-			const duration = playback?.durationMs;
 			const time = playback ? Math.max(0, playbackTimeMs(playback)) : 0;
-			const fraction = duration ? Math.min(1, time / duration) : 0;
+			const fraction = drag.current ?? (duration ? Math.min(1, time / duration) : 0);
 			barRef.current?.style.setProperty("width", `${fraction * 100}%`);
 			// 0:00 rather than blank before there's a song, so the layout doesn't shift.
 			if (timeRef.current) timeRef.current.textContent = formatTime(duration ? time : 0);
 			if (totalRef.current) totalRef.current.textContent = formatTime(duration ?? 0);
+			const label = labelRef.current;
+			if (label) {
+				label.style.display = drag.current === null ? "none" : "block";
+				label.style.left = `${fraction * 100}%`;
+				label.textContent = formatTime(fraction * (duration ?? 0));
+			}
 			frame = requestAnimationFrame(tick);
 		};
 		tick();
 		return () => cancelAnimationFrame(frame);
-	}, [playback]);
+	}, [playback, duration]);
+
+	const fractionAt = (clientX: number) => {
+		const rect = trackRef.current?.getBoundingClientRect();
+		return rect ? Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) : 0;
+	};
+	const current = playback ? Math.max(0, playbackTimeMs(playback)) : 0;
 
 	return (
 		<div className={`flex items-center gap-3 ${className}`}>
 			<span ref={timeRef} className="font-mono text-xs text-white/80 tabular-nums" />
-			<div className="h-1 flex-1 rounded-full bg-white/30">
-				<div ref={barRef} className="relative h-full w-0 rounded-full bg-sunny">
-					<span className="absolute top-1/2 right-0 size-3 translate-x-1/2 -translate-y-1/2 rounded-full bg-sunny" />
+			<div
+				ref={trackRef}
+				role={seekable ? "slider" : undefined}
+				tabIndex={seekable ? 0 : undefined}
+				aria-label={seekable ? "Song position" : undefined}
+				aria-valuemin={seekable ? 0 : undefined}
+				aria-valuemax={seekable ? Math.round((duration ?? 0) / 1000) : undefined}
+				aria-valuenow={seekable ? Math.round(current / 1000) : undefined}
+				aria-valuetext={seekable ? formatTime(current) : undefined}
+				onPointerDown={(event) => {
+					if (!seekable) return;
+					event.currentTarget.setPointerCapture(event.pointerId);
+					drag.current = fractionAt(event.clientX);
+				}}
+				onPointerMove={(event) => {
+					if (drag.current !== null) drag.current = fractionAt(event.clientX);
+				}}
+				onPointerUp={() => {
+					if (drag.current !== null && duration) onSeek?.(drag.current * duration);
+					drag.current = null;
+				}}
+				onPointerCancel={() => (drag.current = null)}
+				onKeyDown={(event) => {
+					if (!seekable || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+					event.preventDefault();
+					const now = playback ? Math.max(0, playbackTimeMs(playback)) : 0;
+					onSeek?.(now + (event.key === "ArrowRight" ? KEY_STEP_MS : -KEY_STEP_MS));
+				}}
+				className={`group relative flex-1 touch-none py-2 outline-none ${seekable ? "cursor-pointer" : ""}`}>
+				<div className="h-1 rounded-full bg-white/30 group-focus-visible:ring-2 group-focus-visible:ring-white">
+					<div ref={barRef} className="relative h-full w-0 rounded-full bg-sunny">
+						<span
+							className={`absolute top-1/2 right-0 size-3 translate-x-1/2 -translate-y-1/2 rounded-full bg-sunny transition-transform ${
+								seekable ? "group-hover:scale-150" : ""
+							}`}
+						/>
+					</div>
 				</div>
+				<span
+					ref={labelRef}
+					className="absolute bottom-full mb-1 hidden -translate-x-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-xs text-white tabular-nums shadow"
+				/>
 			</div>
 			<span ref={totalRef} className="font-mono text-xs text-white/80 tabular-nums" />
 		</div>
@@ -44,6 +115,7 @@ export function PlaybackProgress({ playback, className = "" }: { playback: Playb
 /** "Currently singing…" banner. */
 export function NowSinging({ room }: { room: RoomState }) {
 	const { skip } = useQueue();
+	const { socket } = useLobby();
 	if (!room.current) return null;
 	return (
 		<div className="relative rounded-b-3xl bg-brand px-6 pt-8 pb-5 shadow-lg shadow-pink/20 sm:rounded-3xl">
@@ -59,7 +131,7 @@ export function NowSinging({ room }: { room: RoomState }) {
 					<p className="truncate text-sm text-white/90">{room.current.artist}</p>
 				</div>
 			</div>
-			<PlaybackProgress playback={room.playback} className="mt-3" />
+			<PlaybackProgress playback={room.playback} onSeek={(ms) => socket.emit("playback:seek", ms)} className="mt-3" />
 			<button
 				type="button"
 				onClick={skip}

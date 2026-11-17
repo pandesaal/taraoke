@@ -12,3 +12,13 @@ export function onHostCommand(listener: (command: PlaybackCommand) => void) {
 	target.addEventListener("command", handler);
 	return () => target.removeEventListener("command", handler);
 }
+
+export function sendHostSeek(ms: number) {
+	target.dispatchEvent(new CustomEvent<number>("seek", { detail: ms }));
+}
+
+export function onHostSeek(listener: (ms: number) => void) {
+	const handler = (event: Event) => listener((event as CustomEvent<number>).detail);
+	target.addEventListener("seek", handler);
+	return () => target.removeEventListener("seek", handler);
+}

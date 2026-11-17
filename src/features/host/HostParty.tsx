@@ -25,7 +25,7 @@ import { PlaybackProgress } from "../queue/QueueList";
 import { useQueue } from "../queue/useQueue";
 import { ConfirmModal } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
-import { sendHostCommand } from "./hostCommands";
+import { sendHostCommand, sendHostSeek } from "./hostCommands";
 import { HostStage } from "./HostStage";
 
 const BASE = "/host/party";
@@ -268,7 +268,7 @@ function PlayerBar({
 							<SkipForward size={18} fill="currentColor" />
 						</button>
 					</div>
-					<PlaybackProgress playback={room?.playback ?? null} className="w-full max-w-md" />
+					<PlaybackProgress playback={room?.playback ?? null} onSeek={sendHostSeek} className="w-full max-w-md" />
 				</div>
 				<div className="flex items-center gap-1">
 					<NavLink to={`${BASE}/queue`} aria-label="Queue" title="Queue" className={icon}>

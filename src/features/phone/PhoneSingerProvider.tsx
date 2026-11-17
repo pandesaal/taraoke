@@ -192,6 +192,12 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		[socket],
 	);
 
+	// Stretches the host skipped by scrubbing aren't scored. Before the final score below, so it uses them.
+	const skipped = JSON.stringify(playback?.skipped ?? []);
+	useEffect(() => {
+		scorer.setSkipped(JSON.parse(skipped));
+	}, [scorer, skipped, scoreKey]);
+
 	// Live updates while the song plays.
 	useEffect(() => {
 		if (!itemId || !song || playback?.status !== "playing") return;

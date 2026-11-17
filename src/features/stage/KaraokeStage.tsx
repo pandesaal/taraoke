@@ -8,6 +8,8 @@ import { usePitch } from "../pitch/usePitch";
 import { SILENCE_THRESHOLD, type PitchListener } from "../pitch/pitchDetector";
 import { frequencyToMidi, midiToFrequency } from "../pitch/notes";
 import { useSongClock } from "../playback/useSongClock";
+import { addSkip, markPlayed, type Skips } from "../playback/skips";
+import { formatTime } from "../../lib/format";
 import { isSung, lineProgress, notesForLyrics } from "../scoring/lyricNotes";
 import { NoteLane } from "../scoring/NoteLane";
 import { createLatencyEstimator } from "../scoring/latency";
@@ -33,6 +35,12 @@ const DEFAULT_INPUT_LATENCY_MS = 40;
 const DEFAULT_TOTAL_LATENCY_MS = 120;
 // Songs without a backing track or video end this long after their last lyric or note.
 const SILENT_SONG_TAIL_MS = 4000;
+// Time moving forward by less than this between frames counts as played (more is a scrub).
+const PLAYED_STEP_MS = 1000;
+// A scrub stops this short of the end, so the song doesn't finish the moment it lands.
+const SEEK_END_GAP_MS = 1000;
+// Arrow keys on the bar jump this far.
+const KEY_STEP_MS = 5000;
 
 interface KaraokeStageProps {
 	song: Song;
@@ -48,6 +56,12 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	// Updated every frame from the clock, without re-rendering.
 	const lyricRef = useRef<HTMLParagraphElement>(null);
 	const progressRef = useRef<HTMLDivElement>(null);
+	const trackRef = useRef<HTMLDivElement>(null);
+	const timeLabelRef = useRef<HTMLSpanElement>(null);
+	// The fraction of the song being dragged to, while scrubbing.
+	const drag = useRef<number | null>(null);
+	// Stretches skipped by scrubbing; their notes aren't scored.
+	const skips = useRef<Skips>([]);
 	const [started, setStarted] = useState(false);
 	const [currentLine, setCurrentLine] = useState(-1);
 	const [showNextLine, setShowNextLine] = useState(false);
@@ -147,6 +161,22 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		return Math.max(lastLyric, lastNote) + SILENT_SONG_TAIL_MS;
 	}, [song.bgmSrc, song.videoSrc, song.videoLoops, lines, notes]);
 
+	/** Moves the bar to `fraction`, or (with null) just hides the drag label. */
+	const showProgress = useCallback(
+		(fraction: number | null) => {
+			const label = timeLabelRef.current;
+			if (label) {
+				label.style.display = drag.current === null ? "none" : "block";
+				if (drag.current !== null) {
+					label.style.left = `${drag.current * 100}%`;
+					label.textContent = formatTime(drag.current * endMs());
+				}
+			}
+			if (fraction !== null) progressRef.current?.style.setProperty("width", `${fraction * 100}%`);
+		},
+		[endMs],
+	);
+
 	const finish = useCallback(() => {
 		clock.pause();
 		videoRef.current?.pause();
@@ -159,6 +189,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	useEffect(() => {
 		if (!playing) return;
 		let frame = 0;
+		let lastMs = getTimeMs();
 		let stalledSince: number | null = null;
 		let videoSeekStartedAt: number | null = null;
 		let videoSeekMs = 150;
@@ -182,6 +213,11 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 				finish();
 				return;
 			}
+			if (timeMs > lastMs && timeMs - lastMs < PLAYED_STEP_MS) {
+				const played = markPlayed(skips.current, lastMs, timeMs);
+				if (played !== skips.current) scorer.setSkipped((skips.current = played));
+			}
+			lastMs = timeMs;
 
 			const heardMs = getHeardMs();
 			const line = findCurrentLine(lines, heardMs);
@@ -206,10 +242,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 			setCountdown(count);
 			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, heardMs));
 			const songMs = endMs();
-			progressRef.current?.style.setProperty(
-				"width",
-				`${Number.isFinite(songMs) ? (100 * Math.max(0, timeMs)) / songMs : 0}%`,
-			);
+			showProgress(drag.current ?? (Number.isFinite(songMs) ? Math.max(0, timeMs) / songMs : 0));
 
 			// The video follows the music, or the clock without a backing track.
 			const video = song.videoLoops ? null : videoRef.current;
@@ -234,7 +267,25 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		};
 		tick();
 		return () => cancelAnimationFrame(frame);
-	}, [playing, getTimeMs, getHeardMs, sync, song.videoLoops, lines, notes, endMs, finish, leadInMs]);
+	}, [playing, getTimeMs, getHeardMs, sync, song.videoLoops, lines, notes, endMs, finish, leadInMs, scorer, showProgress]);
+
+	const seekTo = (ms: number) => {
+		const songMs = endMs();
+		if (!Number.isFinite(songMs) || finished) return;
+		const target = Math.max(0, Math.min(ms, songMs - SEEK_END_GAP_MS));
+		const from = getTimeMs();
+		if (target > from) scorer.setSkipped((skips.current = addSkip(skips.current, from, target)));
+		for (const media of [bgmRef.current, song.videoLoops ? null : videoRef.current]) {
+			if (media) media.currentTime = target / 1000;
+		}
+		sync(target);
+		showProgress(target / songMs);
+	};
+
+	const fractionAt = (clientX: number) => {
+		const rect = trackRef.current?.getBoundingClientRect();
+		return rect ? Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) : 0;
+	};
 
 	const play = () => {
 		clock.play();
@@ -259,6 +310,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 			media.currentTime = 0;
 		}
 		scorer.reset();
+		skips.current = [];
 		trail.clear();
 		// setLiveScore(0);
 		setCurrentLine(-1);
@@ -350,12 +402,48 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 
 			{started && (
 				<div
-					aria-hidden
-					className="absolute inset-x-6 bottom-8 h-1 rounded-full bg-white/20 md:inset-x-12"
-				>
-					<div ref={progressRef} className="relative h-full w-0 rounded-full bg-brand">
-						<div className="absolute top-1/2 right-0 size-3.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-orange shadow-md shadow-black/40 ring-2 ring-white" />
+					ref={trackRef}
+					role="slider"
+					tabIndex={0}
+					aria-label="Song position"
+					aria-valuemin={0}
+					aria-valuemax={100}
+					aria-valuenow={0}
+					onPointerDown={(event) => {
+						if (finished) return;
+						event.currentTarget.setPointerCapture(event.pointerId);
+						drag.current = fractionAt(event.clientX);
+						showProgress(drag.current);
+					}}
+					onPointerMove={(event) => {
+						if (drag.current === null) return;
+						drag.current = fractionAt(event.clientX);
+						showProgress(drag.current);
+					}}
+					onPointerUp={() => {
+						if (drag.current !== null) seekTo(drag.current * endMs());
+						drag.current = null;
+						showProgress(null);
+					}}
+					onPointerCancel={() => {
+						drag.current = null;
+						showProgress(null);
+					}}
+					onKeyDown={(event) => {
+						if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+						event.preventDefault();
+						seekTo(getTimeMs() + (event.key === "ArrowRight" ? KEY_STEP_MS : -KEY_STEP_MS));
+					}}
+					className="group absolute inset-x-6 bottom-6 cursor-pointer touch-none py-2 outline-none md:inset-x-12">
+					<div className="h-1 rounded-full bg-white/20 group-focus-visible:ring-2 group-focus-visible:ring-white">
+						<div ref={progressRef} className="relative h-full w-0 rounded-full bg-brand">
+							<div className="absolute top-1/2 right-0 size-3.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-orange shadow-md shadow-black/40 ring-2 ring-white transition-transform group-hover:scale-125" />
+						</div>
 					</div>
+					<span
+						ref={timeLabelRef}
+						className="absolute bottom-full mb-1 hidden -translate-x-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-xs text-white tabular-nums shadow"
+					/>
 				</div>
 			)}
 

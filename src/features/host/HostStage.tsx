@@ -22,7 +22,8 @@ import { PlayerIcon } from "../lobby/ui";
 import { useLobby, useSingerUpdates } from "../lobby/useLobby";
 import { joinUrl } from "../../lib/device";
 import { playbackTimeMs } from "../../lib/serverClock";
-import { onHostCommand } from "./hostCommands";
+import { onHostCommand, onHostSeek } from "./hostCommands";
+import { addSkip, markPlayed, type Skips } from "../playback/skips";
 import { SongCover } from "../../components/SongCover";
 import { partySummary, teamScore } from "../../../shared/standings";
 import { useCountUp } from "../scoring/useCountUp";
@@ -53,6 +54,10 @@ const SINGER_STALE_MS = 5000;
 const REVEAL_MS = 2500;
 // How long to wait for Web Audio to start before asking for a click.
 const UNLOCK_CHECK_MS = 600;
+// Time moving forward by less than this between frames counts as played (more is a scrub).
+const PLAYED_STEP_MS = 1000;
+// A scrub stops this short of the end, so the song doesn't finish the moment it lands.
+const SEEK_END_GAP_MS = 1000;
 
 type LiveSinger = SingerUpdate & { receivedAt: number };
 
@@ -209,6 +214,9 @@ function SongStage({ item, song, room }: SongStageProps) {
 	const live = useRef(new Map<string, LiveSinger>());
 	// Goes up on every (re)start; phones reset their scores when it changes.
 	const attempt = useRef(resume?.attempt ?? 0);
+	// Stretches skipped by scrubbing; phones leave their notes out of the score.
+	const skips = useRef<Skips>(resume?.skipped ?? []);
+	useEffect(() => scorer.setSkipped(skips.current), [scorer]);
 
 	const report = useCallback(
 		(next: PlaybackStatus) => {
@@ -220,6 +228,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 				rate: speed.current,
 				durationMs: Number.isFinite(duration) ? duration : null,
 				attempt: attempt.current,
+				skipped: skips.current,
 			});
 		},
 		[socket, getTimeMs, endMs],
@@ -300,6 +309,7 @@ function SongStage({ item, song, room }: SongStageProps) {
 	const start = useCallback(() => {
 		// A fresh attempt: everyone's score for this song starts over.
 		attempt.current += 1;
+		skips.current = [];
 		live.current.clear();
 		resetClock(-leadInMs);
 		scorer.reset();
@@ -423,10 +433,36 @@ function SongStage({ item, song, room }: SongStageProps) {
 		return () => window.clearInterval(timer);
 	}, []);
 
+	const showLyricsAt = useCallback(
+		(timeMs: number) => {
+			const line = findCurrentLine(lines, timeMs);
+			let shown = line;
+			let count: number | null = null;
+			let showNext = true;
+			if (line === -1 || !isSung(lines[line])) {
+				const next = lines[line + 1];
+				const untilNextMs = next ? next.time - timeMs : Infinity;
+				if (next && isSung(next) && untilNextMs <= COUNTDOWN_MS) {
+					shown = line + 1;
+					const breakStartMs = line === -1 ? -leadInMs : lines[line].time;
+					if (next.time - breakStartMs >= COUNTDOWN_MS) count = Math.ceil(untilNextMs / 1000);
+				} else {
+					showNext = false;
+				}
+			}
+			setCurrentLine(shown);
+			setShowNextLine(showNext);
+			setCountdown(count);
+			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, timeMs));
+		},
+		[lines, notes, leadInMs],
+	);
+
 	// Follow the song clock: advance the lyrics and keep the video and music in sync.
 	useEffect(() => {
 		if (!playing) return;
 		let frame = 0;
+		let lastMs = getTimeMs();
 		let stalledSince: number | null = null;
 		let videoSeekStartedAt: number | null = null;
 		let videoSeekMs = 150;
@@ -450,25 +486,12 @@ function SongStage({ item, song, room }: SongStageProps) {
 				return;
 			}
 
-			const line = findCurrentLine(lines, timeMs);
-			let shown = line;
-			let count: number | null = null;
-			let showNext = true;
-			if (line === -1 || !isSung(lines[line])) {
-				const next = lines[line + 1];
-				const untilNextMs = next ? next.time - timeMs : Infinity;
-				if (next && isSung(next) && untilNextMs <= COUNTDOWN_MS) {
-					shown = line + 1;
-					const breakStartMs = line === -1 ? -leadInMs : lines[line].time;
-					if (next.time - breakStartMs >= COUNTDOWN_MS) count = Math.ceil(untilNextMs / 1000);
-				} else {
-					showNext = false;
-				}
+			showLyricsAt(timeMs);
+			if (timeMs > lastMs && timeMs - lastMs < PLAYED_STEP_MS) {
+				const played = markPlayed(skips.current, lastMs, timeMs);
+				if (played !== skips.current) scorer.setSkipped((skips.current = played));
 			}
-			setCurrentLine(shown);
-			setShowNextLine(showNext);
-			setCountdown(count);
-			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, timeMs));
+			lastMs = timeMs;
 
 			const video = song.videoLoops ? null : videoRef.current;
 			if (video && timeMs >= 0) {
@@ -492,7 +515,31 @@ function SongStage({ item, song, room }: SongStageProps) {
 		};
 		tick();
 		return () => cancelAnimationFrame(frame);
-	}, [playing, getTimeMs, sync, song.videoLoops, lines, notes, endMs, finish, leadInMs]);
+	}, [playing, getTimeMs, sync, song.videoLoops, endMs, finish, showLyricsAt, scorer]);
+
+	const seekTo = useCallback(
+		(ms: number) => {
+			if (status !== "playing" && status !== "paused") return;
+			const target = Math.max(0, Math.min(ms, endMs() - SEEK_END_GAP_MS));
+			const from = getTimeMs();
+			if (target > from) scorer.setSkipped((skips.current = addSkip(skips.current, from, target)));
+			for (const media of [bgmRef.current, song.videoLoops ? null : videoRef.current]) {
+				if (media) media.currentTime = target / 1000;
+			}
+			sync(target);
+			showLyricsAt(target);
+			report(status);
+		},
+		[status, endMs, getTimeMs, scorer, song.videoLoops, sync, showLyricsAt, report],
+	);
+	useEffect(() => {
+		socket.on("playback:seek", seekTo);
+		const offLocal = onHostSeek(seekTo);
+		return () => {
+			socket.off("playback:seek", seekTo);
+			offLocal();
+		};
+	}, [socket, seekTo]);
 
 	const started = status === "playing" || status === "paused" || status === "finished";
 

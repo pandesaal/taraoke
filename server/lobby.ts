@@ -38,6 +38,15 @@ interface Room {
 
 const rooms = new Map<string, Room>();
 
+const MAX_SKIPS = 50;
+
+function cleanSkips(skips: unknown): [number, number][] {
+	if (!Array.isArray(skips)) return [];
+	return skips
+		.slice(0, MAX_SKIPS)
+		.filter((r): r is [number, number] => Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[0] < r[1]);
+}
+
 function newPin() {
 	let pin: string;
 	do pin = String(Math.floor(100000 + Math.random() * 900000));
@@ -143,7 +152,7 @@ export function attachLobby(io: LobbyServer) {
 			target.state.current = target.state.queue.shift() ?? null;
 			const current = target.state.current;
 			target.state.playback = current
-				? { status: "loading", positionMs: 0, at: Date.now(), rate: 1, durationMs: null, attempt: 0 }
+				? { status: "loading", positionMs: 0, at: Date.now(), rate: 1, durationMs: null, attempt: 0, skipped: [] }
 				: null;
 			// Everyone who's here is picked to sing; they can opt out before it starts.
 			target.state.lineup = current
@@ -317,6 +326,11 @@ export function attachLobby(io: LobbyServer) {
 			broadcast(room);
 		});
 
+		socket.on("playback:seek", (ms) => {
+			const host = hostSocket();
+			if (host && Number.isFinite(ms)) io.to(host).emit("playback:seek", Number(ms));
+		});
+
 		socket.on("playback:command", (command) => {
 			const host = hostSocket();
 			if (host && ["play", "pause", "restart"].includes(command)) io.to(host).emit("playback:command", command);
@@ -338,6 +352,7 @@ export function attachLobby(io: LobbyServer) {
 				rate: Number(playback.rate) || 1,
 				durationMs: Number.isFinite(playback.durationMs) ? Number(playback.durationMs) : null,
 				attempt,
+				skipped: cleanSkips(playback.skipped),
 			};
 			broadcast(room);
 		});

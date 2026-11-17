@@ -1,6 +1,7 @@
 // Scores the singer's pitch against the original vocals' notes, frame by frame.
 import { frequencyToMidi } from "../pitch/notes";
 import type { Note } from "./referenceNotes";
+import { isSkipped, type Skips } from "../playback/skips";
 
 export interface PitchFrame {
 	/** Song time the pitch was sung at, with mic and speaker latency already taken off. */
@@ -49,6 +50,8 @@ export interface Scorer {
 	noteProgress(index: number): number;
 	/** Whether note `index` counts towards this score (in a party, only your own parts do). */
 	scored(index: number): boolean;
+	/** Leaves out notes in stretches skipped by scrubbing. */
+	setSkipped(skips: Skips): void;
 	result(): ScoreResult;
 	/** Score over only the notes that have started by `timeMs`, for a live score mid-song. */
 	resultUntil(timeMs: number): ScoreResult;
@@ -70,9 +73,9 @@ export function firstNoteEndingAfter(notes: Note[], timeMs: number) {
 /** Scores singing against `notes`. */
 export function createScorer(notes: Note[], scored?: readonly boolean[]): Scorer {
 	const sungMs = new Float64Array(notes.length);
-	const counts = (i: number) => !scored || scored[i] === true;
+	const skipped = new Uint8Array(notes.length);
+	const counts = (i: number) => (!scored || scored[i] === true) && skipped[i] === 0;
 	const duration = (i: number) => (counts(i) ? notes[i].endMs - notes[i].startMs : 0);
-	const totalMs = notes.reduce((sum, _, i) => sum + duration(i), 0);
 	let lastTimeMs: number | null = null;
 
 	const progress = (i: number) => (counts(i) ? Math.min(1, sungMs[i] / (duration(i) * FULL_NOTE_RATIO)) : 0);
@@ -120,7 +123,11 @@ export function createScorer(notes: Note[], scored?: readonly boolean[]): Scorer
 		},
 		noteProgress: progress,
 		scored: counts,
+		setSkipped(skips) {
+			notes.forEach((note, i) => (skipped[i] = isSkipped(skips, note.startMs, note.endMs) ? 1 : 0));
+		},
 		result() {
+			const totalMs = notes.reduce((sum, _, i) => sum + duration(i), 0);
 			return resultOf(notes.length, totalMs);
 		},
 		resultUntil(timeMs) {
@@ -136,6 +143,7 @@ export function createScorer(notes: Note[], scored?: readonly boolean[]): Scorer
 		},
 		reset() {
 			sungMs.fill(0);
+			skipped.fill(0);
 			lastTimeMs = null;
 		},
 	};

@@ -42,6 +42,8 @@ export interface Playback {
 	durationMs: number | null;
 	/** Goes up each time the song (re)starts, so phones know to reset their scores. */
 	attempt: number;
+	/** Stretches skipped by scrubbing and not played since, as [fromMs, toMs]. They aren't scored. */
+	skipped: [number, number][];
 }
 
 /** A singer's result for one song. */
@@ -152,6 +154,8 @@ export interface ServerToClientEvents {
 	"room:full": (name: string) => void;
 	/** Sent to the host only: someone asked to play, pause or restart. */
 	"playback:command": (command: PlaybackCommand) => void;
+	/** Sent to the host only: someone scrubbed to song time `ms`. */
+	"playback:seek": (ms: number) => void;
 	"singer:update": (update: SingerUpdate) => void;
 	"reaction": (reaction: { playerId: string; emoji: Reaction }) => void;
 }
@@ -182,6 +186,9 @@ export interface ClientToServerEvents {
 
 	/** Anyone. Key, tuning and speed only change while no song is playing. */
 	"audio:settings": (settings: Partial<AudioSettings>) => void;
+
+	/** Anyone, while a song is playing or paused: jumps to song time `ms`. Relayed to the host. */
+	"playback:seek": (ms: number) => void;
 
 	/** Anyone: relayed to the host, which owns playback. */
 	"playback:command": (command: PlaybackCommand) => void;
