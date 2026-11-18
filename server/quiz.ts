@@ -1,4 +1,4 @@
-// Guess the Song rounds: the server times the clips, takes the first buzz and checks answers.
+// Guess the Song rounds: clip timing, buzzes and answer checks.
 import { guessLanguage, type SongLanguage } from "../shared/language.ts";
 import {
 	ANSWER_MS,
@@ -192,7 +192,7 @@ export class QuizGame {
 		return true;
 	}
 
-	/** Locks the player out for this song, with no penalty; the clip plays again for the rest. */
+	/** Locks the player out for this song; the clip replays for the rest. */
 	private wrong(playerId: string, text: string, judged = false) {
 		const { state } = this;
 		state.lastAnswer = { playerId, text, correct: false, ...(judged && { judged }) };

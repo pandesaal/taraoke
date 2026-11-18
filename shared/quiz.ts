@@ -1,4 +1,4 @@
-// Guess the Song: the host plays a song's instrumental, players buzz in and sing or say its lyrics.
+// Guess the Song: shared state, timings and answer checking.
 import type { SongLanguage } from "./language.ts";
 import { wordSimilarity, wordsOf } from "./words.ts";
 
@@ -12,7 +12,7 @@ export const CLIP_LEAD_MS = 2000;
 /** Buzzing stays open this long after a clip ends, before the longer one. */
 export const CLIP_GAP_MS = 3000;
 export const ANSWER_MS = 8000;
-/** When the host judges by ear (the phone can't listen): time to sing and for the host to decide. */
+/** Answer time when the host judges by ear. */
 export const JUDGE_MS = 15_000;
 export const REVEAL_MS = 5000;
 /** Consecutive words that have to match the lyrics. */
@@ -30,7 +30,7 @@ export interface QuizState {
 	clip: { songId: string; startMs: number; lengthMs: number; at: number };
 	/** For the phone's speech recognition. */
 	language: SongLanguage;
-	/** Who buzzed, and when (server time) their answer is due. `judge`: the host decides, by ear. */
+	/** Who buzzed and when their answer is due (server time). */
 	buzz: { playerId: string; until: number; judge: boolean } | null;
 	/** Answered wrong this round, so can't buzz again until the next song. */
 	lockedOut: string[];
@@ -45,7 +45,7 @@ export interface QuizState {
 
 const SAME_WORD = 0.7;
 
-/** Correct when ANSWER_WORDS words in a row match words in a row anywhere in the lyrics. */
+/** Correct when ANSWER_WORDS words in a row match the lyrics anywhere. */
 export function isCorrectAnswer(answer: string, lyrics: string[]) {
 	const said = wordsOf(answer);
 	const sung = wordsOf(lyrics.join(" "));

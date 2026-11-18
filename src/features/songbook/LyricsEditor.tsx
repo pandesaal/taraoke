@@ -119,14 +119,12 @@ export function LyricsEditor({
 		}
 	};
 
-	// Selects a line in the lyrics box.
 	const find = (line: string) => {
 		const text = textRef.current;
 		const at = lrc.indexOf(line);
 		if (!text || at < 0) return;
 		text.focus();
 		text.setSelectionRange(at, at + line.length);
-		// Scrolls the selection into view.
 		text.scrollTop = (lrc.slice(0, at).split("\n").length - 3) * parseFloat(getComputedStyle(text).lineHeight);
 	};
 

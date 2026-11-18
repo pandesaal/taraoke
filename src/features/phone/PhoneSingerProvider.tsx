@@ -72,12 +72,12 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 	const notes = useMemo(() => shiftNotes(notesForLyrics(song?.notes ?? [], lines), shift), [song?.notes, lines, shift]);
 	const parts = useParts(lines, room, item?.id);
 	const inLineup = Boolean(me && room?.lineup?.queueItemId === item?.id && room?.lineup?.singers.includes(me.id));
-	// The lines this phone sings: its own verses and the chorus, or nothing if it sat the song out.
+	// This phone's lines: its verses and the chorus.
 	const myLines = useMemo(
 		() => (parts ? parts.map((part) => inLineup && (part === ALL || part === me?.id)) : null),
 		[parts, inLineup, me?.id],
 	);
-	// Only notes in your own lines count: singing along to someone else's verse is ignored, not held against you.
+	// Only your own lines are scored.
 	const scorer = useMemo(() => {
 		const scored = myLines && notes.map((note) => myLines[Math.max(0, findCurrentLine(lines, note.startMs))] === true);
 		return createScorer(notes, scored ?? undefined);
@@ -220,7 +220,7 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		[socket],
 	);
 
-	// Stretches the host skipped by scrubbing aren't scored. Before the final score below, so it uses them.
+	// Before the final score below, so it skips scrubbed stretches.
 	const skipped = JSON.stringify(playback?.skipped ?? []);
 	useEffect(() => {
 		scorer.setSkipped(JSON.parse(skipped));

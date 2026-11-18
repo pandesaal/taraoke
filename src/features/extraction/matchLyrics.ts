@@ -1,6 +1,4 @@
-// Matches known lyric lines to the words actually sung (from Whisper), so the lyrics
-// follow the recording: lines that aren't sung are dropped, repeated sections are
-// added again, and each line starts when its words do.
+// Fits known lyric lines to the words Whisper heard sung.
 import { formatLrcTime, type TimedWord } from "../../../shared/lrc";
 import { normalizeWord, wordSimilarity, wordsOf } from "../../../shared/words";
 
@@ -34,7 +32,7 @@ const MIN_LINE_SHARE = 0.5;
 // Too little matched: the lyrics are probably for another song or version.
 const MIN_LINES_USED = 0.4;
 const MIN_COVERAGE = 0.35;
-// Whisper sometimes loops, stacking words on one timestamp; real singing is slower than this.
+// Faster than this is Whisper looping, not singing.
 const MIN_SECONDS_PER_WORD = 0.2;
 // LRC breaks, as in shared/lrc.ts.
 const BREAK_SECONDS = 4;
@@ -104,7 +102,7 @@ export function matchLyrics(lyricLines: string[], words: TimedWord[]): MatchedLy
 		lines.flatMap((line, index) => matchAt(line.tokens, index, sung, times, start) ?? []),
 	);
 
-	// best[p][j + 1]: best score with the first p sung words used and line j matched last (j = -1: none yet).
+	// best[p][j + 1]: best score after p sung words, with line j matched last.
 	const best = Array.from({ length: sung.length + 1 }, () => new Float64Array(lines.length + 1).fill(-Infinity));
 	const from = Array.from({ length: sung.length + 1 }, () => new Array<[number, number, Window | null] | null>(lines.length + 1).fill(null));
 	best[0][0] = 0;

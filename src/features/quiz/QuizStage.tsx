@@ -1,4 +1,4 @@
-// Guess the Song on the Host Display: plays the clips and shows the round, buzzes, reveals and scores.
+// Guess the Song on the Host Display.
 import { useEffect, useState } from "react";
 import { Check, Crown, Disc3, Eye, Lock, Mic, Play, X } from "lucide-react";
 import type { Player, RoomState } from "../../../shared/events";
@@ -12,7 +12,6 @@ import { useClip } from "./useClip";
 
 const TICK_MS = 100;
 
-/** Server time, updated every tick. */
 function useServerNow() {
 	const [now, setNow] = useState(serverNow);
 	useEffect(() => {
@@ -191,7 +190,7 @@ function AnsweringView({ buzzer, seconds, judge }: { buzzer: Player | undefined;
 	);
 }
 
-/** The host's ✓/✗, with the answer hidden until held, since everyone can see this screen. */
+/** The host's ✓/✗; the answer shows only while held. */
 function JudgePanel() {
 	const { socket } = useLobby();
 	const [song, setSong] = useState<{ title: string; artist: string } | null>(null);

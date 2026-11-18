@@ -28,14 +28,14 @@ export async function ensureNotes(song: StoredSong): Promise<StoredSong> {
 	return updateSong(song.id, { notes, notesVersion: NOTES_VERSION }).catch(() => ({ ...song, notes, notesVersion: NOTES_VERSION }));
 }
 
-/** Looks the lyrics up on LRCLIB again and aligns them to the video. Null when not listed. */
+/** Refetches the lyrics from LRCLIB and aligns them. */
 export async function resyncLyrics(song: StoredSong): Promise<string | null> {
 	const { mono, sampleRate } = await decodeVocals(song);
 	const found = await findSyncedLyrics(song.title, song.artist, mono.length / sampleRate);
 	return bestAlignedLyrics(found, mono, sampleRate)?.lrc ?? null;
 }
 
-/** Times pasted lyrics to the song's vocals (transcribed on the server). Null when they don't match. */
+/** Times pasted lyrics to the vocals. Null when they don't match. */
 export async function timePastedLyrics(song: StoredSong, text: string): Promise<MatchedLyrics | null> {
 	const lines = pastedLines(text);
 	if (!lines.length) return null;

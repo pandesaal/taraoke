@@ -1,4 +1,4 @@
-// Transcribes the vocal stem into time-synced lyrics on the server, which runs whisper.cpp (see server/transcribe.ts).
+// Transcribes the vocals on the server (whisper.cpp).
 import { SERVER_URL } from "../../lib/serverUrl";
 import type { TimedWord } from "../../../shared/lrc";
 

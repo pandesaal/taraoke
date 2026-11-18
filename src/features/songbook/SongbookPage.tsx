@@ -13,7 +13,7 @@ import { FavoriteButton } from "../account/FavoriteButton";
 import { useSongPlayer } from "./useSongPlayer";
 import { CAN_EDIT_SONGS } from "../../lib/songAdmin";
 
-/** Offers to move songs saved in this browser by older versions of the app into the songbook. */
+/** Moves songs saved by older versions into the songbook. */
 function BrowserSongsNotice({ onMoved }: { onMoved: () => void }) {
 	const [songs, setSongs] = useState<BrowserSong[]>([]);
 	const [moving, setMoving] = useState<{ index: number; progress: number } | null>(null);
@@ -204,7 +204,7 @@ export function SongbookPage() {
 								type="button"
 								onClick={() => {
 									if (isDemoSong(song)) return;
-									// Singing from the list is done with editing; the editor's own Play keeps it open.
+									// Playing from the list closes the editor.
 									setEditing(null);
 									void play(song);
 								}}

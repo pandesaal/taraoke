@@ -28,7 +28,7 @@ const SPEECH_LANGS: Record<SongLanguage, string> = { en: "en-US", fil: "fil-PH" 
 // Not real failures: nothing heard yet, or we stopped it.
 const QUIET_ERRORS = new Set(["no-speech", "aborted"]);
 
-/** Listens until the returned function is called, passing on everything heard so far. */
+/** Listens until the returned stop function is called. */
 export function listen(language: SongLanguage, onText: (text: string) => void, onFail: (error: string) => void) {
 	if (!SpeechRecognition) {
 		onFail("not-supported");
@@ -40,7 +40,7 @@ export function listen(language: SongLanguage, onText: (text: string) => void, o
 	recognition.interimResults = true;
 	let stopped = false;
 	let failed = false;
-	// Text from earlier sessions, when the browser stopped on a pause and listening restarted.
+	// Text from before a restart (some browsers stop on a pause).
 	let before = "";
 	let current = "";
 	const join = (...parts: string[]) => parts.join(" ").replace(/\s+/g, " ").trim();

@@ -12,10 +12,7 @@ export const FILTERS = [
 
 export type Filter = (typeof FILTERS)[number];
 
-/**
- * Plays the clip through a canvas with the filter and records the result, in real time.
- * The sound is captured without coming out of the speakers.
- */
+/** Plays the clip through a canvas with the filter and records the result, in real time. */
 export async function exportFiltered(url: string, filter: Filter, expectedMs: number, onProgress: (done: number) => void) {
 	const video = document.createElement("video");
 	video.src = url;

@@ -1,4 +1,4 @@
-// A song's language, guessed from common words in its lyrics. Taglish goes by whichever is used more.
+// Guesses a song's language from common words in its lyrics.
 
 export const SONG_LANGUAGES = ["en", "fil"] as const;
 export type SongLanguage = (typeof SONG_LANGUAGES)[number];

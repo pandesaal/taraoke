@@ -1,5 +1,4 @@
-// Highlight clips in GridFS. Only the party's host device uploads; party members and the
-// signed-in accounts that were there can watch; downloading needs Premium.
+// Highlight clips in GridFS.
 import { pipeline } from "node:stream/promises";
 import express, { type Request, type Response } from "express";
 import mongoose from "mongoose";

@@ -136,10 +136,7 @@ function toWords(segments: WhisperSegment[]): TimedWord[] {
 // whisper.cpp uses all CPU/GPU resources, so transcriptions run one at a time.
 let queue: Promise<unknown> = Promise.resolve();
 
-/**
- * Transcribes a WAV file (any sample rate; it's resampled to 16 kHz mono) into LRC lyrics,
- * plus each word with its timing (for matching known lyrics to what's sung).
- */
+/** Transcribes a WAV file into LRC lyrics plus timed words. */
 export function transcribe(wav: Buffer): Promise<{ lrc: string; words: TimedWord[] }> {
 	const job = queue.then(async () => {
 		await prepareWhisper();

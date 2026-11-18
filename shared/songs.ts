@@ -2,9 +2,9 @@
 import type { SongLanguage } from "./language.ts";
 
 export const SONG_FILE_KINDS = ["video", "bgm", "vocals"] as const;
-/** video: the uploaded file (a music video, or just audio such as an MP3). bgm: backing track. vocals: isolated vocals. */
+/** video: the upload (video or audio). bgm: backing track. vocals: isolated vocals. */
 export type SongFileKind = (typeof SONG_FILE_KINDS)[number];
-/** Every file a song can have: the uploads above, plus the album cover the server finds itself (optional). */
+/** The uploads plus the optional album cover. */
 export type StoredFileKind = SongFileKind | "cover";
 
 export interface SongNote {
@@ -30,7 +30,7 @@ export interface SongRecord {
 	notesVersion?: number;
 	/** Missing on songs saved before lyrics lookup was added (those were transcribed). */
 	lyricsSource?: LyricsSource;
-	/** Guessed from the lyrics on upload (and for older songs, when read); changeable locally. */
+	/** Guessed from the lyrics; editable locally. */
 	language?: SongLanguage;
 	/** MIME type and name of the uploaded file, to tell audio-only uploads from videos. */
 	videoType: string;

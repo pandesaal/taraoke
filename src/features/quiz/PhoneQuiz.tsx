@@ -1,4 +1,4 @@
-// Guess the Song on a Pocket Mic: the buzzer, then the phone listens for the lyrics.
+// Guess the Song on a Pocket Mic.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Disc3, Lock, Mic, Volume2 } from "lucide-react";
 import type { RoomState } from "../../../shared/events";
@@ -27,7 +27,7 @@ const PROBLEMS: Record<string, string> = {
 	"language-not-supported": "This phone can't listen in the song's language.",
 };
 
-/** Buzzes in and listens; what was heard goes to the server when you're done or time's up. */
+/** Buzzes in, listens, and sends what was heard. */
 function useAnswer(quiz: QuizState, meId: string) {
 	const { socket } = useLobby();
 	const [listening, setListening] = useState(false);
@@ -48,7 +48,7 @@ function useAnswer(quiz: QuizState, meId: string) {
 		heardRef.current = "";
 		setHeard("");
 		setProblem(null);
-		// Can't listen here: the host judges by ear. Ignored by the server if the buzz wasn't ours.
+		// Can't listen: the host judges instead.
 		if (!canListen) {
 			socket.emit("quiz:ask-host");
 			return;

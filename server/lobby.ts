@@ -26,7 +26,7 @@ type LobbySocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
 // Brand colours handed out to players in turn.
 const PLAYER_COLORS = ["#fe27d6", "#f67a2b", "#ecf508", "#ff4101", "#fe2e9f", "#2bd8f6", "#7cf62b", "#a56bff"];
-// A disconnected guest keeps their place (and scores) this long, e.g. while their phone is locked.
+// How long a disconnected guest keeps their place (e.g. a locked phone).
 const GUEST_GRACE_MS = 10 * 60_000;
 // A room whose host has gone away is closed after this long.
 const HOST_GRACE_MS = 20 * 60_000;
@@ -156,10 +156,7 @@ export function announceClip(pin: string) {
 
 let linkAccount: ((session: Session, account: Account) => boolean) | null = null;
 
-/**
- * Ties a player to a signed-in account: they take its name and picture, and their scores
- * from this party so far (and from now on) are saved to its history. False if the session is stale.
- */
+/** Links a player to an account: its name, picture and score history. */
 export function linkPlayerToAccount(session: Session, account: Account) {
 	return linkAccount?.(session, account) ?? false;
 }

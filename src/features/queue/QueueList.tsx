@@ -11,10 +11,7 @@ import { useQueue } from "./useQueue";
 // Arrow keys on the bar jump this far.
 const KEY_STEP_MS = 5000;
 
-/**
- * Thin progress bar that follows the host's playback without re-rendering. With
- * `onSeek`, it can be dragged or tapped while a song is playing or paused.
- */
+/** Thin progress bar that follows the host's playback without re-rendering. */
 export function PlaybackProgress({
 	playback,
 	onSeek,

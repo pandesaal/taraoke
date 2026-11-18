@@ -56,7 +56,7 @@ export function HostParty() {
 	const [exitTo, setExitTo] = useState("/");
 	const onStage = location.pathname === BASE || location.pathname === `${BASE}/`;
 
-	// A new song on stage brings the stage back up (not one that was already on when this page opened).
+	// A new song brings the stage back up.
 	const hasRoom = room !== null;
 	const currentId = room?.current?.id ?? "";
 	// Undefined until the party has (re)connected.
@@ -94,7 +94,7 @@ export function HostParty() {
 	}, []);
 
 	if (status === "resuming") return <Splash />;
-	// Not in a party (it ended, or never started on this device): back to choosing how to play.
+	// Not in a party: back to the start.
 	if (!room || !me) return <Navigate to={exitTo} replace />;
 	if (me.role !== "host") return <Navigate to="/party" replace />;
 

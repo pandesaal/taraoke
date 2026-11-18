@@ -12,7 +12,7 @@ export interface Player {
 	color: string;
 	role: Role;
 	connected: boolean;
-	/** Set once a signed-in device links its account: the player then shows the account's picture. */
+	/** Set once a signed-in device links its account. */
 	account?: { id: string; avatar: string | null; avatarVersion: number; premium?: boolean };
 }
 
@@ -29,7 +29,7 @@ export interface QueueItem {
 
 /** Solo: one singer, like a karaoke machine at home (Versus starts off). */
 export type PartyMode = "solo" | "group";
-/** Guests a Group party takes: more when the host's account is Premium (a demo in the prototype). */
+/** Guest limits for Group parties, free and Premium. */
 export const FREE_GUESTS = 4;
 export const PREMIUM_GUESTS = 20;
 
@@ -47,7 +47,7 @@ export interface Playback {
 	durationMs: number | null;
 	/** Goes up each time the song (re)starts, so phones know to reset their scores. */
 	attempt: number;
-	/** Stretches skipped by scrubbing and not played since, as [fromMs, toMs]. They aren't scored. */
+	/** Scrubbed-past stretches as [fromMs, toMs]; not scored. */
 	skipped: [number, number][];
 }
 
@@ -68,10 +68,10 @@ export interface SongResult {
 	scores: SongScore[];
 }
 
-/** Who's singing the song on stage, picked on the "Who's singing?" screen before it starts. */
+/** Who's singing the song on stage. */
 export interface Lineup {
 	queueItemId: string;
-	/** Player ids, in the order their verses are dealt: shuffled, and reshuffled on request. */
+	/** Player ids, in the order verses are dealt. */
 	singers: string[];
 }
 
@@ -115,9 +115,9 @@ export interface RoomState {
 	/** Who's singing the song on stage. */
 	lineup: Lineup | null;
 	audio: AudioSettings;
-	/** Most guests allowed: FREE_GUESTS, or PREMIUM_GUESTS when the host's account is Premium. */
+	/** FREE_GUESTS, or PREMIUM_GUESTS for a Premium host. */
 	guestLimit: number;
-	/** Online: everyone hears the song on their own phone, wherever they are. Otherwise one screen plays it in the room. */
+	/** Online: each phone plays the song itself. */
 	online: boolean;
 	/** The host's camera records highlights (choruses, with a 3-2-1 first). */
 	highlights: boolean;
@@ -205,7 +205,7 @@ export interface ClientToServerEvents {
 	/** Anyone. Key, tuning and speed only change while no song is playing. */
 	"audio:settings": (settings: Partial<AudioSettings>) => void;
 
-	/** Anyone, while a song is playing or paused: jumps to song time `ms`. Relayed to the host. */
+	/** Anyone: jumps to song time `ms`. Relayed to the host. */
 	"playback:seek": (ms: number) => void;
 
 	/** Anyone: relayed to the host, which owns playback. */

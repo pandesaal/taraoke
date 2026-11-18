@@ -167,7 +167,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const bgmRef = useRef<HTMLAudioElement>(null);
 	const lyricRef = useRef<HTMLParagraphElement>(null);
-	// This page reloaded mid-song: carry on from what the server last had, instead of starting over.
+	// Reloaded mid-song: resume from the server's playback.
 	const [resume] = useState(() => {
 		const playback = room.current?.id === item.id ? room.playback : null;
 		return playback && playback.attempt > 0 && ["playing", "paused", "finished"].includes(playback.status) ? playback : null;

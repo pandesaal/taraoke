@@ -49,7 +49,7 @@ export interface SongInfo {
 	lyrics?: string;
 }
 
-/** Downmixes and resamples to 16 kHz mono for Whisper, which also keeps the upload small. */
+/** 16 kHz mono for Whisper. */
 async function toWhisperInput(audio: StereoAudio): Promise<Float32Array> {
 	const length = Math.ceil((audio.left.length * WHISPER_SAMPLE_RATE) / audio.sampleRate);
 	const context = new OfflineAudioContext(1, length, WHISPER_SAMPLE_RATE);
@@ -157,7 +157,7 @@ export async function runPipeline(
 
 	const notes = (async () => {
 		reporter("notes")(null);
-		// A copy, since the worker takes ownership of it and the lyrics step still needs the original.
+		// A copy: the worker takes ownership of the buffer.
 		const result = await extractNotesInWorker(vocalsMono.slice(), stems.vocals.sampleRate);
 		done("notes", `${result.length} notes`);
 		return result;

@@ -1,4 +1,4 @@
-// The songbook, stored in MongoDB so songs survive restarts and can be hosted online (e.g. MongoDB Atlas).
+// The songbook, stored in MongoDB.
 import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -66,7 +66,7 @@ async function lookUpCover(songId: string) {
 	console.log(`[covers] ${song.artist} - ${song.title}: ${found ? `found (${found.album})` : "no match"}`);
 }
 
-/** Copies every song's files to disk ahead of time, one at a time, so no song has to load from the database when it's played. */
+/** Caches every song's files on disk ahead of time. */
 async function cacheAllFiles() {
 	let copied = 0;
 	for await (const file of bucket().find()) {
@@ -278,7 +278,7 @@ songsRouter.get("/:id/files/:kind", async (req: Request<{ id: string; kind: stri
 		res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 		res.setHeader("Content-Type", metadata.contentType);
 		res.setHeader("Accept-Ranges", "bytes");
-		// A cover is replaced in place when the title or artist is corrected, so it's always rechecked.
+		// Covers are replaced in place, so always recheck.
 		res.setHeader("Cache-Control", kind === "cover" ? "no-cache" : "private, max-age=3600");
 
 		if (await isCached(file)) {
@@ -288,7 +288,7 @@ songsRouter.get("/:id/files/:kind", async (req: Request<{ id: string; kind: stri
 			});
 			return;
 		}
-		// The player asks for the files one at a time; copy them all now, so the video is ready by the time the song starts.
+		// Cache them all now so the video is ready when the song starts.
 		for (const other of SONG_FILE_KINDS) {
 			const sibling = other === kind ? file : await findFile(id, other);
 			if (sibling && !(await isCached(sibling))) cacheInBackground(sibling);

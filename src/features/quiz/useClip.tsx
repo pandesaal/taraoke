@@ -1,10 +1,10 @@
-// Plays a Guess the Song clip from the backing track, on the host (and, online, on every phone).
+// Plays Guess the Song clips from the backing track.
 import { useEffect, useRef, useState } from "react";
 import type { QuizState } from "../../../shared/quiz";
 import { serverNow } from "../../lib/serverClock";
 import { fileUrl } from "../../songs/library";
 
-/** Plays the instrumental clip when the server says, and stops it when it's over or someone buzzes. */
+/** Plays the clip at the server's time; stops at its end or a buzz. */
 export function useClip(quiz: QuizState, volume: number) {
 	const audioRef = useRef<HTMLAudioElement>(null);
 	const [blocked, setBlocked] = useState(false);
@@ -51,7 +51,7 @@ export function useClip(quiz: QuizState, volume: number) {
 			audio.currentTime = (startMs + elapsed) / 1000;
 			void audio.play().catch(() => setBlocked(true));
 		} else {
-			// Between clips: a silent play from the tap lets the next clip start on its own.
+			// A silent play from the tap unlocks the next clip.
 			audio.muted = true;
 			void audio
 				.play()
