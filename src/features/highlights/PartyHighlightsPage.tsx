@@ -1,6 +1,6 @@
 // The whole party's highlights so far, for everyone in it.
 import { Camera } from "lucide-react";
-import { HighlightReel } from "./HighlightReel";
+import { HighlightReel, KEPT_NOTE } from "./HighlightReel";
 import { usePartyClips } from "./highlightsApi";
 
 export function PartyHighlightsPage() {
@@ -16,7 +16,7 @@ export function PartyHighlightsPage() {
 				<HighlightReel clips={clips} autoPlay={false} />
 			)}
 			<p className="text-sm text-white/50">
-				Highlights stay on the server. Signed-in singers can watch them on their profile after the party.
+				{KEPT_NOTE} Signed-in singers can watch them on their profile after the party.
 			</p>
 		</main>
 	);

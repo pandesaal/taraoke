@@ -12,7 +12,7 @@ import { SongRow } from "./SongRow";
 import { getFriends } from "../friends/friendsApi";
 import type { HighlightClip } from "../../../shared/highlights";
 import { myClips } from "../highlights/highlightsApi";
-import { HighlightReel } from "../highlights/HighlightReel";
+import { HighlightReel, KEPT_NOTE } from "../highlights/HighlightReel";
 import { useAccount } from "./useAccount";
 import { SERVER_URL } from "../../lib/serverUrl";
 
@@ -152,6 +152,7 @@ export function ProfilePage() {
 				) : (
 					<HighlightReel clips={clips} autoPlay={false} className="max-w-3xl" />
 				)}
+				<p className="text-sm text-white/50">{KEPT_NOTE}</p>
 			</section>
 		</main>
 	);

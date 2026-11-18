@@ -10,6 +10,7 @@ import {
 	type Account,
 } from "../shared/accounts.ts";
 import { recentActivity } from "./history.ts";
+import { deleteObject, getObject, putObject, requireStorage } from "./storage.ts";
 import { linkPlayerToAccount } from "./lobby.ts";
 
 const hash = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
@@ -31,7 +32,8 @@ const userSchema = new mongoose.Schema(
 		passwordHash: { type: String, select: false },
 		avatar: { type: String, default: null },
 		avatarVersion: { type: Number, default: 0 },
-		avatarImage: { type: Buffer, select: false },
+		/** The photo's place in the bucket. */
+		avatarKey: { type: String, select: false },
 		avatarType: { type: String, select: false },
 		private: { type: Boolean, default: false },
 		premium: { type: Boolean, default: false },
@@ -176,14 +178,24 @@ accountsRouter.patch("/me", express.json(), async (req, res) => {
 	res.json({ account: toAccount(user) });
 });
 
-accountsRouter.put("/me/avatar", express.raw({ type: AVATAR_TYPES, limit: AVATAR_MAX_BYTES }), async (req, res) => {
+/** Saves a photo under a new key, then deletes the one it replaces. */
+async function savePhoto(userId: string, photo: Buffer, contentType: string) {
+	const key = `avatars/${userId}-${randomUUID()}`;
+	await putObject(key, photo, contentType);
+	const before = await UserModel.findOneAndUpdate(
+		{ id: userId },
+		{ $set: { avatarKey: key, avatarType: contentType, avatar: "upload" }, $inc: { avatarVersion: 1 } },
+		{ projection: { avatarKey: 1 } },
+	);
+	if (before?.avatarKey) await deleteObject(before.avatarKey);
+}
+
+accountsRouter.put("/me/avatar", requireStorage, express.raw({ type: AVATAR_TYPES, limit: AVATAR_MAX_BYTES }), async (req, res) => {
 	const user = await currentUser(req);
 	if (!user) return fail(res, 401, "Sign in first.");
 	if (!Buffer.isBuffer(req.body) || req.body.length === 0) return fail(res, 400, "Send the photo as a WebP, JPEG or PNG.");
-	user.set({ avatarImage: req.body, avatarType: req.get("content-type"), avatar: "upload" });
-	user.avatarVersion = (user.avatarVersion ?? 0) + 1;
-	await user.save();
-	res.json({ account: toAccount(user) });
+	await savePhoto(user.id, req.body, req.get("content-type") ?? "image/webp");
+	res.json({ account: toAccount((await UserModel.findOne({ id: user.id }))!) });
 });
 
 // Demo checkout: no real payment.
@@ -226,13 +238,15 @@ accountsRouter.get("/me/activity", async (req, res) => {
 	res.json({ activity: await recentActivity(user.id) });
 });
 
-accountsRouter.get("/users/:id/avatar", async (req: Request<{ id: string }>, res) => {
-	const user = await UserModel.findOne({ id: req.params.id }).select("+avatarImage +avatarType");
-	if (!user?.avatarImage) return fail(res, 404, "No photo.");
+accountsRouter.get("/users/:id/avatar", requireStorage, async (req: Request<{ id: string }>, res) => {
+	const user = await UserModel.findOne({ id: req.params.id }).select("+avatarKey +avatarType");
+	if (!user?.avatarKey) return fail(res, 404, "No photo.");
+	const photo = await getObject(user.avatarKey).catch(() => null);
+	if (!photo) return fail(res, 404, "No photo.");
 	res.setHeader("Content-Type", user.avatarType ?? "image/webp");
 	// The URL carries the photo's version, so it can be cached for good.
 	res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-	res.send(user.avatarImage);
+	photo.on("error", () => res.destroy()).pipe(res);
 });
 
 // --- Google sign-in (only when GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set) ---
@@ -343,13 +357,10 @@ accountsRouter.get("/google/callback", async (req, res) => {
 			if (profile.picture) {
 				const photo = await fetch(profile.picture).catch(() => null);
 				if (photo?.ok) {
-					user.set({
-						avatarImage: Buffer.from(await photo.arrayBuffer()),
-						avatarType: photo.headers.get("content-type") ?? "image/jpeg",
-						avatar: "upload",
-						avatarVersion: 1,
-					});
-					await user.save();
+					const image = Buffer.from(await photo.arrayBuffer());
+					await savePhoto(user.id, image, photo.headers.get("content-type") ?? "image/jpeg").catch((err) =>
+						console.error("[accounts] Couldn't save the Google photo:", err),
+					);
 				}
 			}
 		}

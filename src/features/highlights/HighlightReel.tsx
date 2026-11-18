@@ -3,10 +3,18 @@ import { useState } from "react";
 import { useLocation } from "react-router";
 import { ChevronLeft, ChevronRight, Download, Loader2 } from "lucide-react";
 import { exportFiltered, FILTERS, saveBlob, type Filter } from "./filters";
-import type { HighlightClip } from "../../../shared/highlights";
+import { CLIP_DAYS, type HighlightClip } from "../../../shared/highlights";
 import { useAccount } from "../account/useAccount";
 import { PremiumPopup } from "../lobby/ui";
 import { premiumPath } from "./premiumPath";
+
+/** "expires today", "expires in 3 days". */
+function expiresIn(clip: HighlightClip) {
+	const days = Math.ceil((Date.parse(clip.expiresAt) - Date.now()) / 86_400_000);
+	return days <= 1 ? "expires today" : `expires in ${days} days`;
+}
+
+export const KEPT_NOTE = `Highlights are kept for ${CLIP_DAYS} days.`;
 
 export function DownloadClip({ clip, filter, className = "" }: { clip: HighlightClip; filter: Filter; className?: string }) {
 	const { account } = useAccount();
@@ -93,7 +101,7 @@ export function HighlightReel({
 					<ChevronLeft size={18} />
 				</button>
 				<span className="flex-1 truncate text-white/70">
-					{at + 1} / {clips.length} · {clip.songTitle} · {clip.kind === "hype" ? "🔥 Hype moment" : "Chorus"}
+					{at + 1} / {clips.length} · {clip.songTitle} · {clip.kind === "hype" ? "🔥 Hype moment" : "Chorus"} · {expiresIn(clip)}
 				</span>
 				<button type="button" onClick={() => step(1)} disabled={at === clips.length - 1} aria-label="Next clip" className="cursor-pointer rounded-full p-1 disabled:opacity-30">
 					<ChevronRight size={18} />

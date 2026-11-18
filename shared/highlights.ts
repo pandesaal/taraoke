@@ -1,5 +1,8 @@
 // Highlight clips, stored on the server (watching is free; downloading is Premium).
 
+/** Clips are deleted this many days after they're recorded. */
+export const CLIP_DAYS = 7;
+
 export interface HighlightClip {
 	id: string;
 	queueItemId: string;
@@ -13,6 +16,8 @@ export interface HighlightClip {
 	attempt: number;
 	/** ISO date. */
 	createdAt: string;
+	/** ISO date, CLIP_DAYS after createdAt. */
+	expiresAt: string;
 	/** Signed, expiring link to the video. */
 	url: string;
 	/** Signed, expiring download link (needs a Premium account). */

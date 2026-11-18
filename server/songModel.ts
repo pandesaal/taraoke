@@ -1,7 +1,11 @@
 // Mongoose model for a song's details (see SongRecord).
 import mongoose from "mongoose";
 import { guessLanguage, SONG_LANGUAGES } from "../shared/language.ts";
-import { LYRICS_SOURCES, SONG_FILE_KINDS, type SongRecord } from "../shared/songs.ts";
+import { LYRICS_SOURCES, SONG_FILE_KINDS, type SongRecord, type StoredFileKind } from "../shared/songs.ts";
+import type { StoredObject } from "./storage.ts";
+
+/** A song as saved: its files' places in the bucket are kept here, not sent. */
+export type SongDoc = Omit<SongRecord, "files"> & { storage?: Partial<Record<StoredFileKind, StoredObject>> };
 
 const noteSchema = new mongoose.Schema(
 	{
@@ -12,7 +16,12 @@ const noteSchema = new mongoose.Schema(
 	{ _id: false },
 );
 
-const songSchema = new mongoose.Schema<SongRecord>(
+const storedSchema = new mongoose.Schema(
+	{ key: { type: String, required: true }, size: { type: Number, required: true }, contentType: String },
+	{ _id: false },
+);
+
+const songSchema = new mongoose.Schema<SongDoc>(
 	{
 		id: { type: String, required: true, unique: true },
 		title: { type: String, required: true },
@@ -26,7 +35,12 @@ const songSchema = new mongoose.Schema<SongRecord>(
 		cover: { type: String, enum: ["itunes", "uploaded", "none"] },
 		videoType: { type: String, default: "" },
 		videoName: { type: String, default: "" },
-		files: { type: [String], enum: SONG_FILE_KINDS, default: [] },
+		storage: {
+			video: storedSchema,
+			bgm: storedSchema,
+			vocals: storedSchema,
+			cover: storedSchema,
+		},
 	},
 	{
 		versionKey: false,
@@ -34,6 +48,10 @@ const songSchema = new mongoose.Schema<SongRecord>(
 		toJSON: {
 			transform: (_doc, ret: Record<string, unknown>) => {
 				delete ret._id;
+				// Which files have finished uploading.
+				const storage = (ret.storage ?? {}) as Record<string, unknown>;
+				ret.files = SONG_FILE_KINDS.filter((kind) => storage[kind]);
+				delete ret.storage;
 				// Songs from before languages were added.
 				ret.language ??= guessLanguage(String(ret.lrc ?? ""));
 				return ret;
@@ -42,4 +60,4 @@ const songSchema = new mongoose.Schema<SongRecord>(
 	},
 );
 
-export const SongModel = mongoose.model<SongRecord>("Song", songSchema, "songs");
+export const SongModel = mongoose.model<SongDoc>("Song", songSchema, "songs");

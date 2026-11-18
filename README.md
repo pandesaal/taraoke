@@ -40,7 +40,7 @@ For Windows:
 copy .env.example .env
 ```
 
-Replace `MONGODB_URI`and `MONGODB_DB` as needed.
+Replace `MONGODB_URI`and `MONGODB_DB` as needed, and fill in the `S3_*` bucket settings (see [File storage](#file-storage)).
 
 ## Running the Project
 
@@ -60,7 +60,13 @@ npm run server
 
 Songs are saved by the server in MongoDB, so they're kept when it restarts and shared by everyone using it. Set `MONGODB_URI` in `.env` (and `MONGODB_DB`, `taraoke` by default):
 
-Song details go in the `songs` collection, and the video, backing track and vocals in GridFS (`songFiles`). Videos take the most space, so a free Atlas cluster (512 MB) holds roughly a few dozen songs.
+Song details go in the `songs` collection; their files go in the bucket (below).
+
+## File storage
+
+Song files (video, backing track, vocals, cover), highlight clips and profile photos are kept in an S3-compatible bucket: Cloudflare R2 in production, with a separate bucket for local development. Set `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` in `.env`. Without them the server still runs, but those files are unavailable.
+
+Bucket layout: `songs/<songId>/<kind>-<id>`, `clips/<clipId>`, `avatars/<userId>-<id>`. Highlight clips are kept for 7 days: give the bucket a lifecycle rule that deletes `clips/` after 7 days (MongoDB removes their details on its own).
 
 Songs saved in the browser by older versions of the app show up on the Songbook page with a button to move them to the server.
 
