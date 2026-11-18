@@ -3,6 +3,7 @@ import type { Note } from "../scoring/referenceNotes";
 import { encodeMp3, extractAudio } from "./extractAudio";
 import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
 import { WHISPER_SAMPLE_RATE, type StereoAudio } from "./types";
+import { matchLyrics } from "./matchLyrics";
 import { transcribeLyrics } from "./transcribeLyrics";
 import { extractNotesInWorker, separateInWorker } from "./workerClient";
 
@@ -11,7 +12,7 @@ export const PIPELINE_STEPS = [
 	{ id: "lyricsLookup", label: "Looking up lyrics online (LRCLIB)" },
 	{ id: "separationModel", label: "Loading vocal separation model (~166 MB, first time only)" },
 	{ id: "separate", label: "Separating vocals from music" },
-	{ id: "transcribe", label: "Transcribing lyrics on the server (only if lyrics weren't found)" },
+	{ id: "transcribe", label: "Listening to the sung words on the server" },
 	{ id: "notes", label: "Finding the notes to score against" },
 	{ id: "encode", label: "Encoding backing track and vocals (MP3)" },
 ] as const;
@@ -106,16 +107,32 @@ export async function runPipeline(
 	const lyrics = (async (): Promise<Pick<PipelineResult, "lrc" | "lyricsSource">> => {
 		// The version of the lyrics whose timing fits the vocals best.
 		const best = bestAlignedLyrics(await lookup, vocalsMono, stems.vocals.sampleRate);
-		if (best) {
-			skip("transcribe");
-			return { lrc: best.lrc, lyricsSource: "lrclib" };
-		}
 
 		// Whisper can't report progress, only that it's working.
 		reporter("transcribe")(null);
-		const { lrc } = await transcribeLyrics(await toWhisperInput(stems.vocals), WHISPER_SAMPLE_RATE);
-		done("transcribe");
-		return { lrc, lyricsSource: "whisper" };
+		let heard: Awaited<ReturnType<typeof transcribeLyrics>>;
+		try {
+			heard = await transcribeLyrics(await toWhisperInput(stems.vocals), WHISPER_SAMPLE_RATE);
+		} catch (error) {
+			if (!best) throw error;
+			skip("transcribe");
+			return { lrc: best.lrc, lyricsSource: "lrclib" };
+		}
+		if (!best) {
+			done("transcribe");
+			return { lrc: heard.lrc, lyricsSource: "whisper" };
+		}
+
+		// A music video may skip or repeat lines; then the lyrics follow what's sung.
+		const lines = best.lrc.split("\n").map((line) => line.replace(/^(\[[^\]]*\])+/, "").trim());
+		const matched = matchLyrics(lines, heard.words);
+		if (matched && (matched.dropped > 0 || matched.repeated > 0)) {
+			const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+			done("transcribe", `Matched to the singing: ${count(matched.dropped, "line")} left out, ${count(matched.repeated, "repeat")} added`);
+			return { lrc: matched.lrc, lyricsSource: "lrclib" };
+		}
+		done("transcribe", "Lyrics already match the singing");
+		return { lrc: best.lrc, lyricsSource: "lrclib" };
 	})();
 
 	const notes = (async () => {
