@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { Loader2, Lock } from "lucide-react";
 import type { PublicProfile } from "../../../shared/accounts";
+import { hasCover } from "../../../shared/songs";
 import { listSongs, type StoredSong } from "../../songs/library";
 import { Avatar } from "../account/Avatar";
 import { SongRow } from "../account/SongRow";
@@ -31,7 +32,7 @@ export function UserProfilePage() {
 	if (error?.username === username) return <p className="mt-16 text-center text-pink">{error.message}</p>;
 	const data = profile?.username === username ? profile.data : null;
 	if (!data) return <Loader2 size={28} className="mx-auto mt-16 animate-spin text-white/50" />;
-	const cover = (songId: string) => songs.find((s) => s.id === songId)?.cover === "itunes";
+	const cover = (songId: string) => hasCover(songs.find((s) => s.id === songId));
 
 	return (
 		<main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6">

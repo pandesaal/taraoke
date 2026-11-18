@@ -11,7 +11,7 @@ import {
 	REVEAL_MS,
 	type QuizState,
 } from "../shared/quiz.ts";
-import { SONG_FILE_KINDS } from "../shared/songs.ts";
+import { hasCover, SONG_FILE_KINDS } from "../shared/songs.ts";
 import { parseLrcLines } from "../shared/words.ts";
 import { SongModel } from "./songModel.ts";
 
@@ -41,7 +41,7 @@ export async function pickQuizSongs(count: number): Promise<QuizSong[]> {
 			id: song.id,
 			title: song.title,
 			artist: song.artist,
-			cover: song.cover === "itunes",
+			cover: hasCover(song),
 			language: song.language ?? guessLanguage(song.lrc),
 			lines: parseLrcLines(song.lrc).filter((line) => line.text),
 		}))

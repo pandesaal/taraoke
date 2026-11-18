@@ -23,7 +23,7 @@ const songSchema = new mongoose.Schema<SongRecord>(
 		notesVersion: Number,
 		lyricsSource: { type: String, enum: LYRICS_SOURCES },
 		language: { type: String, enum: SONG_LANGUAGES },
-		cover: { type: String, enum: ["itunes", "none"] },
+		cover: { type: String, enum: ["itunes", "uploaded", "none"] },
 		videoType: { type: String, default: "" },
 		videoName: { type: String, default: "" },
 		files: { type: [String], enum: SONG_FILE_KINDS, default: [] },

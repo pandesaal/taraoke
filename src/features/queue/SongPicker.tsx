@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Check, ListPlus, Loader2, Search } from "lucide-react";
 import { SongCover } from "../../components/SongCover";
 import { textField } from "../../components/styles";
+import { hasCover } from "../../../shared/songs";
 import { listSongs, type StoredSong } from "../../songs/library";
 import { useQueue } from "./useQueue";
 import { FavoriteButton } from "../account/FavoriteButton";
@@ -58,7 +59,7 @@ export function SongPicker({ compact = false }: { compact?: boolean }) {
 						<li key={song.id} className="flex items-center gap-4">
 							<SongCover
 								songId={song.id}
-								hasCover={song.cover === "itunes"}
+								hasCover={hasCover(song)}
 								colorIndex={i}
 								className="size-16 rounded-lg sm:size-20"
 							/>

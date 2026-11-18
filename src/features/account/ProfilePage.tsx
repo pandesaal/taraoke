@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Crown, Loader2, Pencil, Users } from "lucide-react";
 import type { HistoryEntry } from "../../../shared/accounts";
 import { primaryButton, secondaryButton } from "../../components/styles";
+import { hasCover } from "../../../shared/songs";
 import { listSongs, type StoredSong } from "../../songs/library";
 import { Toggle } from "../lobby/ui";
 import { Avatar } from "./Avatar";
@@ -97,7 +98,7 @@ export function ProfilePage() {
 							<ul>
 								{account.favorites.map((id, i) => {
 									const song = songs.find((s) => s.id === id);
-									return song && <SongRow key={id} song={{ songId: id, title: song.title, artist: song.artist }} hasCover={song.cover === "itunes"} index={i} />;
+									return song && <SongRow key={id} song={{ songId: id, title: song.title, artist: song.artist }} hasCover={hasCover(song)} index={i} />;
 								})}
 							</ul>
 						)}
@@ -126,7 +127,7 @@ export function ProfilePage() {
 									<SongRow
 										key={`${entry.songId}-${entry.at}`}
 										song={entry}
-										hasCover={songs.find((s) => s.id === entry.songId)?.cover === "itunes"}
+										hasCover={hasCover(songs.find((s) => s.id === entry.songId))}
 										index={i}>
 										<div className="text-right">
 											<p className="font-display text-2xl text-brand tabular-nums">{entry.score}</p>

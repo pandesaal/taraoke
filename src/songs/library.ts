@@ -57,6 +57,14 @@ export function updateSong(id: string, update: SongUpdate): Promise<StoredSong> 
 	return request(`/${encodeURIComponent(id)}`, json("PATCH", update));
 }
 
+export function uploadCover(id: string, image: File): Promise<StoredSong> {
+	return request(`/${encodeURIComponent(id)}/cover`, {
+		method: "PUT",
+		headers: { "Content-Type": image.type },
+		body: image,
+	});
+}
+
 export function deleteSong(id: string): Promise<void> {
 	return request(`/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

@@ -234,6 +234,7 @@ export function UploadPage() {
 						changes={lyricsChanges}
 						onSave={(update) => void saveSong(added, update)}
 						onPlay={(lrc) => void play(added, lrc)}
+						onSongChange={setAdded}
 					/>
 				</>
 			)}

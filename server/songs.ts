@@ -8,6 +8,8 @@ import { pipeline } from "node:stream/promises";
 import express, { type Request, type Response } from "express";
 import mongoose from "mongoose";
 import {
+	COVER_MAX_BYTES,
+	COVER_TYPES,
 	SONG_FILE_KINDS,
 	type SongFileKind,
 	type SongRecord,
@@ -52,10 +54,14 @@ function queueCoverLookup(songId: string) {
 		.then(() => new Promise((resolve) => setTimeout(resolve, COVER_LOOKUP_GAP_MS)));
 }
 
+// An uploaded cover is never replaced by a lookup.
+const coverUploaded = async (songId: string) => (await SongModel.exists({ id: songId, cover: "uploaded" })) !== null;
+
 async function lookUpCover(songId: string) {
-	const song = await SongModel.findOne({ id: songId }, { title: 1, artist: 1 });
-	if (!song) return;
+	const song = await SongModel.findOne({ id: songId }, { title: 1, artist: 1, cover: 1 });
+	if (!song || song.cover === "uploaded") return;
 	const found = await findCover(song.title, song.artist);
+	if (await coverUploaded(songId)) return;
 	await deleteFiles(songId, "cover");
 	if (found) {
 		const metadata: FileMetadata = { songId, kind: "cover", contentType: found.contentType };
@@ -259,6 +265,33 @@ songsRouter.put("/:id/files/:kind", localOnly, async (req: Request<{ id: string;
 		fail(res, err);
 	}
 });
+
+// Body: the image itself.
+songsRouter.put(
+	"/:id/cover",
+	localOnly,
+	express.raw({ type: COVER_TYPES, limit: COVER_MAX_BYTES }),
+	async (req: Request<{ id: string }>, res) => {
+		const { id } = req.params;
+		const contentType = req.headers["content-type"] ?? "";
+		if (!COVER_TYPES.includes(contentType) || !Buffer.isBuffer(req.body) || req.body.length === 0) {
+			res.status(400).json({ error: "Upload a JPEG, PNG or WebP image." });
+			return;
+		}
+		try {
+			if (!(await SongModel.exists({ id }))) {
+				res.status(404).json({ error: "Song not found" });
+				return;
+			}
+			await deleteFiles(id, "cover");
+			const metadata: FileMetadata = { songId: id, kind: "cover", contentType };
+			await pipeline(Readable.from(req.body), bucket().openUploadStream(`${id}/cover`, { metadata }));
+			res.json(await SongModel.findOneAndUpdate({ id }, { $set: { cover: "uploaded" } }, { new: true }));
+		} catch (err) {
+			fail(res, err);
+		}
+	},
+);
 
 // Supports Range requests, so videos can be seeked without downloading them whole.
 songsRouter.get("/:id/files/:kind", async (req: Request<{ id: string; kind: string }>, res) => {

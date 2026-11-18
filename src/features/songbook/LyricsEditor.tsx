@@ -7,6 +7,7 @@ import type { LyricsChanges } from "../extraction/matchLyrics";
 import { panel, primaryButton, secondaryButton } from "../../components/styles";
 import type { StoredSong } from "../../songs/library";
 import { resyncLyrics, timePastedLyrics } from "../extraction/savedSongs";
+import { CoverPicker } from "./CoverPicker";
 
 /** Lines left out and sung again when the lyrics were matched to the singing. */
 function ChangesPanel({ changes, onFind }: { changes: LyricsChanges; onFind: (line: string) => void }) {
@@ -51,9 +52,12 @@ export function LyricsEditor({
 	song,
 	onSave,
 	onPlay,
+	onSongChange,
 	changes: initialChanges,
 }: {
 	song: StoredSong;
+	/** After a change saved straight away, like the cover. */
+	onSongChange: (song: StoredSong) => void;
 	/** What matching to the singing changed, if it did. */
 	changes?: LyricsChanges;
 	onSave: (update: SongUpdate) => void;
@@ -130,6 +134,7 @@ export function LyricsEditor({
 
 	return (
 		<section ref={sectionRef} className={`${panel} flex scroll-mt-6 flex-col gap-4 p-6 md:p-8`}>
+			<CoverPicker song={song} onChange={onSongChange} />
 			<div>
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<h2 className="text-3xl">Review lyrics</h2>

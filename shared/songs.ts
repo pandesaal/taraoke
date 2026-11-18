@@ -35,11 +35,18 @@ export interface SongRecord {
 	/** MIME type and name of the uploaded file, to tell audio-only uploads from videos. */
 	videoType: string;
 	videoName: string;
-	/** Album cover, found on iTunes and served as the "cover" file. */
-	cover?: "itunes" | "none";
+	/** Album cover, found on iTunes or uploaded, served as the "cover" file. */
+	cover?: "itunes" | "uploaded" | "none";
 	/** Which files have finished uploading. A song is only listed once all of them have. */
 	files: SongFileKind[];
 }
 
 /** Fields that can be changed after a song is added. */
 export type SongUpdate = Partial<Pick<SongRecord, "title" | "artist" | "lrc" | "lyricsSource" | "language" | "notes" | "notesVersion">>;
+
+export const hasCover = (song: Pick<SongRecord, "cover"> | undefined) =>
+	song?.cover === "itunes" || song?.cover === "uploaded";
+
+/** Cover images that can be uploaded, and how big. */
+export const COVER_TYPES = ["image/jpeg", "image/png", "image/webp"];
+export const COVER_MAX_BYTES = 5 * 1024 * 1024;

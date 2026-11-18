@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { SongUpdate } from "../../../shared/songs";
+import { hasCover, type SongUpdate } from "../../../shared/songs";
 import { Link } from "react-router";
 import { ListMusic, ListPlus, Loader2, Music, Play, Search, Trash2, Upload } from "lucide-react";
 import { SongCover } from "../../components/SongCover";
@@ -178,7 +178,7 @@ export function SongbookPage() {
 							}`}>
 							<SongCover
 								songId={song.id}
-								hasCover={song.cover === "itunes"}
+								hasCover={hasCover(song)}
 								colorIndex={songs.indexOf(song)}
 								className="size-12 rounded-2xl sm:size-16"
 							/>
@@ -239,6 +239,7 @@ export function SongbookPage() {
 					song={editing}
 					onSave={(update) => void saveSong(editing, update)}
 					onPlay={(lrc) => void play(editing, lrc)}
+					onSongChange={replaceSong}
 				/>
 			)}
 
