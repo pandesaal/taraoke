@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate, Link } from "react-router";
 import {
 	Crown,
+	Disc3,
 	List,
 	ListMusic,
 	LogOut,
@@ -29,6 +30,7 @@ import { sendHostCommand, sendHostSeek } from "./hostCommands";
 import { ProfileButton } from "../account/ProfileButton";
 import { useSendPendingInvites } from "../social/pendingInvites";
 import { HostStage } from "./HostStage";
+import { QuizStartModal } from "../quiz/QuizStage";
 
 const BASE = "/host/party";
 // How long the "couldn't join, party is full" notice stays up.
@@ -49,7 +51,7 @@ export function HostParty() {
 	// Name of the last person turned away because the party was full, shown for a moment.
 	const [turnedAway, setTurnedAway] = useState<string | null>(null);
 	// "exit": leave the party for the mode picker. "new": end it to make another.
-	const [confirming, setConfirming] = useState<"exit" | "new" | "restart" | null>(null);
+	const [confirming, setConfirming] = useState<"exit" | "new" | "restart" | "quiz" | null>(null);
 	// Where to go once this device has ended its party.
 	const [exitTo, setExitTo] = useState("/");
 	const onStage = location.pathname === BASE || location.pathname === `${BASE}/`;
@@ -65,6 +67,12 @@ export function HostParty() {
 		shownId.current = currentId;
 		if (currentId && !first) navigate(BASE);
 	}, [hasRoom, currentId, navigate]);
+
+	// Guess the Song plays on the stage.
+	const quizOn = Boolean(room?.quiz);
+	useEffect(() => {
+		if (quizOn) navigate(BASE);
+	}, [quizOn, navigate]);
 
 	useEffect(() => {
 		const onFull = (name: string) => setTurnedAway(name);
@@ -115,6 +123,15 @@ export function HostParty() {
 					title="Songbook">
 					<ListMusic size={22} strokeWidth={2.5} />
 				</NavLink>
+				<button
+					type="button"
+					onClick={() => setConfirming("quiz")}
+					disabled={quizOn}
+					aria-label="Guess the Song"
+					title="Guess the Song"
+					className={`${headerLink({ isActive: quizOn })} disabled:cursor-default`}>
+					<Disc3 size={22} strokeWidth={2.5} />
+				</button>
 				<button
 					type="button"
 					onClick={() => setConfirming("new")}
@@ -169,6 +186,9 @@ export function HostParty() {
 				onCommand={(c) => (c === "restart" ? setConfirming("restart") : sendHostCommand(c))}
 			/>
 
+			{confirming === "quiz" && (
+				<QuizStartModal onStarted={() => setConfirming(null)} onClose={() => setConfirming(null)} />
+			)}
 			{confirming === "exit" && (
 				<ConfirmModal
 					title="End the party?"
@@ -218,7 +238,9 @@ function PlayerBar({
 	onCommand: (command: "play" | "pause" | "restart") => void;
 }) {
 	const { room } = useLobby();
-	const { current, skip } = useQueue();
+	const { current: onStage, skip } = useQueue();
+	// The song on stage waits during Guess the Song.
+	const current = room?.quiz ? null : onStage;
 	const playing = room?.playback?.status === "playing";
 	const icon =
 		"flex size-10 cursor-pointer items-center justify-center rounded-full transition hover:bg-white/15 disabled:cursor-default disabled:opacity-40";

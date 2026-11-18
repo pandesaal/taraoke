@@ -40,6 +40,7 @@ import { Leaderboard, TeamMeter } from "../scores/Standings";
 import { useParts } from "../parts/useParts";
 import { ReactionLayer } from "../reactions/ReactionLayer";
 import { PartSinger, WhosSinging } from "../parts/WhosSinging";
+import { QuizStage } from "../quiz/QuizStage";
 
 // See KaraokeStage for what these do; the host keeps media in sync the same way.
 const VIDEO_IN_SYNC_MS = 40;
@@ -109,6 +110,7 @@ export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement>
 	return (
 		<div ref={containerRef} className="relative h-full w-full overflow-hidden bg-ink-900">
 			{room && <ReactionLayer room={room} />}
+			{room?.quiz && <QuizStage room={room} quiz={room.quiz} />}
 			{!room || !item ? (
 				room && <IdleStage room={room} />
 			) : loaded?.itemId === item.id ? (
@@ -177,6 +179,8 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	const [buffering, setBuffering] = useState(false);
 	const [needsClick, setNeedsClick] = useState(false);
 	const [autoStartIn, setAutoStartIn] = useState(AUTO_START_S);
+	// Guess the Song is on: the song waits.
+	const quizOn = room.quiz !== null;
 
 	const lines = useLyrics(song.lrc, song.notes);
 	// Its functions are stable; the object around them isn't, so it's never a dependency.
@@ -369,6 +373,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	// Commands from anyone in the party.
 	useEffect(() => {
 		const onCommand = (command: "play" | "pause" | "restart") => {
+			if (quizOn && command !== "pause") return;
 			if (command === "restart") start();
 			else if (command === "pause" && status === "playing") pause();
 			else if (command === "play" && status === "ready") start();
@@ -380,7 +385,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 			socket.off("playback:command", onCommand);
 			offLocal();
 		};
-	}, [socket, status, start, pause, play]);
+	}, [socket, status, start, pause, play, quizOn]);
 
 	const resumed = useRef(false);
 	useEffect(() => {
@@ -398,7 +403,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 
 	// Starts on its own after a moment, so the party keeps moving.
 	useEffect(() => {
-		if (status !== "ready" || resume) return;
+		if (status !== "ready" || resume || quizOn) return;
 		const deadline = performance.now() + AUTO_START_S * 1000;
 		const timer = window.setInterval(() => {
 			const left = Math.ceil((deadline - performance.now()) / 1000);
@@ -409,7 +414,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 			}
 		}, 250);
 		return () => window.clearInterval(timer);
-	}, [status, resume, start]);
+	}, [status, resume, start, quizOn]);
 
 	// Keeps everyone's clocks on the host's.
 	useEffect(() => {
@@ -578,10 +583,10 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 
 	// After the results (and the reel, if there is one), the next song comes up.
 	useEffect(() => {
-		if (status !== "finished" || (hasReel && !reelDone)) return;
+		if (status !== "finished" || (hasReel && !reelDone) || quizOn) return;
 		const timer = window.setTimeout(() => socket.emit("queue:skip"), hasReel ? AFTER_REEL_MS : RESULTS_MS);
 		return () => window.clearTimeout(timer);
-	}, [status, socket, hasReel, reelDone]);
+	}, [status, socket, hasReel, reelDone, quizOn]);
 	const { countdown: photoCountdown, recording: recordingClip, triggerHype } = useMomentRecorder({
 		stream: camera,
 		moments,
