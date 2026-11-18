@@ -552,6 +552,25 @@ export function attachLobby(io: LobbyServer) {
 			}
 		});
 
+		socket.on("quiz:ask-host", () => {
+			if (room?.quiz && player && room.quiz.askHost(player.id)) {
+				room.state.quiz = room.quiz.state;
+				broadcast(room);
+			}
+		});
+
+		socket.on("quiz:peek", (ack) => {
+			if (typeof ack !== "function") return;
+			ack(room?.quiz && isHost() ? room.quiz.judging : null);
+		});
+
+		socket.on("quiz:judge", (correct) => {
+			if (room?.quiz && isHost() && room.quiz.judge(correct === true)) {
+				room.state.quiz = room.quiz.state;
+				broadcast(room);
+			}
+		});
+
 		socket.on("disconnect", () => {
 			if (!room || !player) return;
 			// A newer connection already took over this player.

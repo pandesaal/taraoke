@@ -226,4 +226,10 @@ export interface ClientToServerEvents {
 	"quiz:buzz": () => void;
 	/** What the buzzing player sang or said, as their phone transcribed it. */
 	"quiz:answer": (text: string) => void;
+	/** The buzzing player: this phone can't listen, so the host judges by ear. */
+	"quiz:ask-host": () => void;
+	/** Host only, while judging: the song, so the host knows what to listen for. */
+	"quiz:peek": (ack: (song: { title: string; artist: string } | null) => void) => void;
+	/** Host only, while judging. */
+	"quiz:judge": (correct: boolean) => void;
 }

@@ -46,6 +46,11 @@ function useAnswer(quiz: QuizState, meId: string) {
 		heardRef.current = "";
 		setHeard("");
 		setProblem(null);
+		// Can't listen here: the host judges by ear. Ignored by the server if the buzz wasn't ours.
+		if (!canListen) {
+			socket.emit("quiz:ask-host");
+			return;
+		}
 		// Started from the tap, so the browser lets it use the mic.
 		stopListening.current = listen(
 			quiz.language,
@@ -53,7 +58,10 @@ function useAnswer(quiz: QuizState, meId: string) {
 				heardRef.current = text;
 				setHeard(text);
 			},
-			(error) => setProblem(PROBLEMS[error] ?? `Couldn't hear you (${error}).`),
+			(error) => {
+				setProblem(PROBLEMS[error] ?? `Couldn't hear you (${error}).`);
+				socket.emit("quiz:ask-host");
+			},
 		);
 		setListening(true);
 	};
@@ -65,24 +73,25 @@ function useAnswer(quiz: QuizState, meId: string) {
 
 	const mine = quiz.phase === "answering" && quiz.buzz?.playerId === meId;
 	const until = mine ? (quiz.buzz?.until ?? null) : null;
+	const judged = mine && quiz.buzz?.judge === true;
 	const waiting = quiz.phase === "clip" && !quiz.buzz;
 
 	// Someone else got the buzz, or the round moved on.
 	useEffect(() => {
-		if (!listening || mine) return;
+		if (!listening || (mine && !judged)) return;
 		const timer = window.setTimeout(stop, waiting ? BUZZ_WAIT_MS : 0);
 		return () => window.clearTimeout(timer);
-	}, [listening, mine, waiting, stop]);
+	}, [listening, mine, judged, waiting, stop]);
 
 	useEffect(() => {
-		if (!until) return;
+		if (!until || judged) return;
 		const timer = window.setTimeout(send, Math.max(0, until - serverNow() - SEND_EARLY_MS));
 		return () => window.clearTimeout(timer);
-	}, [until, send]);
+	}, [until, judged, send]);
 
 	useEffect(() => () => stopListening.current?.(), []);
 
-	return { buzz, send, heard, problem, mine, until };
+	return { buzz, send, heard, problem, mine, judged, until };
 }
 
 function useSecondsLeft(until: number | null) {
@@ -122,7 +131,11 @@ export function PhoneQuiz({ room, quiz, meId }: { room: RoomState; quiz: QuizSta
 						<>
 							<Lock size={56} className="text-white/40" />
 							<p className="text-2xl">Not quite!</p>
-							{myLast?.text && <p className="text-white/60">We heard "{myLast.text}"</p>}
+							{myLast?.judged ? (
+								<p className="text-white/60">The host said no.</p>
+							) : (
+								myLast?.text && <p className="text-white/60">We heard "{myLast.text}"</p>
+							)}
 							<p className="text-white/60">You can try again on the next song.</p>
 						</>
 					) : (
@@ -133,20 +146,30 @@ export function PhoneQuiz({ room, quiz, meId }: { room: RoomState; quiz: QuizSta
 							<button
 								type="button"
 								onClick={answer.buzz}
-								disabled={!canListen}
-								className="flex size-52 cursor-pointer items-center justify-center rounded-full bg-brand font-display text-5xl text-white shadow-2xl shadow-pink/40 transition select-none active:scale-95 disabled:cursor-default disabled:opacity-40">
+								className="flex size-52 cursor-pointer items-center justify-center rounded-full bg-brand font-display text-5xl text-white shadow-2xl shadow-pink/40 transition select-none active:scale-95">
 								BUZZ!
 							</button>
 							<p className="text-white/60">
 								{canListen
 									? "Know it? Buzz, then sing or say the lyrics."
-									: "This browser can't listen for answers. Try Chrome or Safari."}
+									: "Know it? Buzz, then sing it out loud. This phone can't listen, so the host will judge."}
 							</p>
 						</>
 					))}
 
 				{quiz.phase === "answering" &&
-					(answer.mine ? (
+					(answer.judged ? (
+						<>
+							<span className="flex size-24 animate-pulse items-center justify-center rounded-full bg-brand">
+								<Mic size={44} />
+							</span>
+							<p className="text-3xl">Sing it out loud!</p>
+							<p className="font-display text-6xl text-brand tabular-nums">{seconds}</p>
+							<p className="max-w-xs text-white/70">
+								{answer.problem ? `${answer.problem} ` : ""}The host is listening and will judge.
+							</p>
+						</>
+					) : answer.mine ? (
 						<>
 							<span className="flex size-24 animate-pulse items-center justify-center rounded-full bg-brand">
 								<Mic size={44} />

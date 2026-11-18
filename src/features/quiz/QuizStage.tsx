@@ -1,6 +1,6 @@
 // Guess the Song on the Host Display: plays the clips and shows the round, buzzes, reveals and scores.
 import { useEffect, useRef, useState } from "react";
-import { Crown, Disc3, Lock, Mic, Play, X } from "lucide-react";
+import { Check, Crown, Disc3, Eye, Lock, Mic, Play, X } from "lucide-react";
 import type { Player, RoomState } from "../../../shared/events";
 import { QUIZ_POINTS, QUIZ_ROUNDS, type QuizState } from "../../../shared/quiz";
 import { SongCover } from "../../components/SongCover";
@@ -149,7 +149,11 @@ export function QuizStage({ room, quiz }: { room: RoomState; quiz: QuizState }) 
 			<main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 p-6 text-center">
 				{quiz.phase === "clip" && <ClipView quiz={quiz} now={now} player={player} />}
 				{quiz.phase === "answering" && quiz.buzz && (
-					<AnsweringView buzzer={player(quiz.buzz.playerId)} seconds={secondsLeft(quiz.buzz.until, now)} />
+					<AnsweringView
+						buzzer={player(quiz.buzz.playerId)}
+						seconds={secondsLeft(quiz.buzz.until, now)}
+						judge={quiz.buzz.judge}
+					/>
 				)}
 				{quiz.phase === "reveal" && quiz.reveal && (
 					<RevealView
@@ -209,7 +213,9 @@ function ClipView({ quiz, now, player }: { quiz: QuizState; now: number; player:
 			{missed && lastAnswer && (
 				<p className="flex items-center gap-2 rounded-full bg-ink-700 px-4 py-2 text-sm">
 					<PlayerIcon player={missed} size={22} />
-					{lastAnswer.text ? (
+					{lastAnswer.judged ? (
+						<>{missed.name} didn't get it.</>
+					) : lastAnswer.text ? (
 						<>
 							{missed.name}: "{lastAnswer.text}" isn't it.
 						</>
@@ -222,13 +228,60 @@ function ClipView({ quiz, now, player }: { quiz: QuizState; now: number; player:
 	);
 }
 
-function AnsweringView({ buzzer, seconds }: { buzzer: Player | undefined; seconds: number }) {
+function AnsweringView({ buzzer, seconds, judge }: { buzzer: Player | undefined; seconds: number; judge: boolean }) {
+	const name = buzzer?.name ?? "Someone";
 	return (
 		<div key={buzzer?.id} className="flex animate-pop-in flex-col items-center gap-5">
-			{buzzer && <PlayerIcon player={buzzer} size={120} />}
-			<p className="text-5xl">{buzzer?.name ?? "Someone"} buzzed in!</p>
-			<p className="text-xl text-white/70">Sing or say the lyrics…</p>
+			{buzzer && <PlayerIcon player={buzzer} size={judge ? 96 : 120} />}
+			<p className="text-5xl">{name} buzzed in!</p>
+			<p className="text-xl text-white/70">
+				{judge ? `${name}'s phone can't listen, so you judge. Did they sing the right song?` : "Sing or say the lyrics…"}
+			</p>
 			<p className="font-display text-7xl text-brand tabular-nums">{seconds}</p>
+			{judge && <JudgePanel />}
+		</div>
+	);
+}
+
+/** The host's ✓/✗, with the answer hidden until held, since everyone can see this screen. */
+function JudgePanel() {
+	const { socket } = useLobby();
+	const [song, setSong] = useState<{ title: string; artist: string } | null>(null);
+	const [peeking, setPeeking] = useState(false);
+	const peek = () => {
+		setPeeking(true);
+		if (!song) socket.emit("quiz:peek", setSong);
+	};
+	const hide = () => setPeeking(false);
+	const judge = (correct: boolean) => socket.emit("quiz:judge", correct);
+
+	return (
+		<div className="flex flex-col items-center gap-4">
+			<div className="flex gap-4">
+				<button
+					type="button"
+					onClick={() => judge(true)}
+					className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-emerald-500 px-8 py-3 text-xl font-semibold text-white transition hover:brightness-110">
+					<Check size={24} strokeWidth={3} /> Right
+				</button>
+				<button
+					type="button"
+					onClick={() => judge(false)}
+					className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-flame px-8 py-3 text-xl font-semibold text-white transition hover:brightness-110">
+					<X size={24} strokeWidth={3} /> Wrong
+				</button>
+			</div>
+			<button
+				type="button"
+				onPointerDown={peek}
+				onPointerUp={hide}
+				onPointerLeave={hide}
+				onKeyDown={(event) => event.key === " " && peek()}
+				onKeyUp={hide}
+				className="inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-1.5 text-sm text-white/60 ring-1 ring-white/20 select-none hover:text-white">
+				<Eye size={16} />
+				{peeking && song ? [song.title, song.artist].filter(Boolean).join(" · ") : "Hold to see the answer"}
+			</button>
 		</div>
 	);
 }

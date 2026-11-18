@@ -3,6 +3,7 @@ import { guessLanguage, type SongLanguage } from "../shared/language.ts";
 import {
 	ANSWER_MS,
 	CLIP_GAP_MS,
+	JUDGE_MS,
 	CLIP_LEAD_MS,
 	CLIP_MS,
 	isCorrectAnswer,
@@ -144,7 +145,7 @@ export class QuizGame {
 		const { state } = this;
 		if (state.phase !== "clip" || state.lockedOut.includes(playerId) || !this.players().includes(playerId)) return false;
 		state.phase = "answering";
-		state.buzz = { playerId, until: Date.now() + ANSWER_MS };
+		state.buzz = { playerId, until: Date.now() + ANSWER_MS, judge: false };
 		// No answer in time counts as a wrong one.
 		this.after(ANSWER_MS, () => this.wrong(playerId, ""));
 		return true;
@@ -165,10 +166,36 @@ export class QuizGame {
 		return true;
 	}
 
-	/** Locks the player out for this song, with no penalty; the clip plays again for the rest. */
-	private wrong(playerId: string, text: string) {
+	/** The buzzing player's phone can't listen: the host judges instead, with more time. */
+	askHost(playerId: string) {
+		const { buzz } = this.state;
+		if (this.state.phase !== "answering" || buzz?.playerId !== playerId || buzz.judge) return false;
+		buzz.judge = true;
+		buzz.until = Date.now() + JUDGE_MS;
+		this.after(JUDGE_MS, () => this.wrong(playerId, ""));
+		return true;
+	}
+
+	/** The song being judged, for the host only. */
+	get judging() {
+		return this.state.buzz?.judge ? { title: this.song.title, artist: this.song.artist } : null;
+	}
+
+	judge(correct: boolean) {
 		const { state } = this;
-		state.lastAnswer = { playerId, text, correct: false };
+		if (state.phase !== "answering" || !state.buzz?.judge) return false;
+		const { playerId } = state.buzz;
+		if (correct) {
+			state.lastAnswer = { playerId, text: "", correct, judged: true };
+			this.reveal(playerId);
+		} else this.wrong(playerId, "", true);
+		return true;
+	}
+
+	/** Locks the player out for this song, with no penalty; the clip plays again for the rest. */
+	private wrong(playerId: string, text: string, judged = false) {
+		const { state } = this;
+		state.lastAnswer = { playerId, text, correct: false, ...(judged && { judged }) };
 		state.lockedOut.push(playerId);
 		if (this.players().every((id) => state.lockedOut.includes(id))) this.reveal(null);
 		else this.playClip();

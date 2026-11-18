@@ -12,6 +12,8 @@ export const CLIP_LEAD_MS = 2000;
 /** Buzzing stays open this long after a clip ends, before the longer one. */
 export const CLIP_GAP_MS = 3000;
 export const ANSWER_MS = 8000;
+/** When the host judges by ear (the phone can't listen): time to sing and for the host to decide. */
+export const JUDGE_MS = 15_000;
 export const REVEAL_MS = 5000;
 /** Consecutive words that have to match the lyrics. */
 export const ANSWER_WORDS = 4;
@@ -28,11 +30,12 @@ export interface QuizState {
 	clip: { songId: string; startMs: number; lengthMs: number; at: number };
 	/** For the phone's speech recognition. */
 	language: SongLanguage;
-	/** Who buzzed, and when (server time) their answer is due. */
-	buzz: { playerId: string; until: number } | null;
+	/** Who buzzed, and when (server time) their answer is due. `judge`: the host decides, by ear. */
+	buzz: { playerId: string; until: number; judge: boolean } | null;
 	/** Answered wrong this round, so can't buzz again until the next song. */
 	lockedOut: string[];
-	lastAnswer: { playerId: string; text: string; correct: boolean } | null;
+	/** `judged`: the host decided, so there's no text. */
+	lastAnswer: { playerId: string; text: string; correct: boolean; judged?: boolean } | null;
 	reveal: { songId: string; title: string; artist: string; cover: boolean; winner: string | null; points: number } | null;
 	/** Server time the next round starts, during the reveal. */
 	nextAt: number | null;
