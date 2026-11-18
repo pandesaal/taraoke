@@ -1,9 +1,10 @@
 // Video → karaoke song: audio, vocal separation, lyrics, notes, then MP3s.
+import type { LyricsSource } from "../../../shared/songs";
 import type { Note } from "../scoring/referenceNotes";
 import { encodeMp3, extractAudio } from "./extractAudio";
 import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
 import { WHISPER_SAMPLE_RATE, type StereoAudio } from "./types";
-import { matchLyrics } from "./matchLyrics";
+import { matchLyrics, pastedLines } from "./matchLyrics";
 import { transcribeLyrics } from "./transcribeLyrics";
 import { extractNotesInWorker, separateInWorker } from "./workerClient";
 
@@ -36,13 +37,14 @@ export interface PipelineResult {
 	notes: Note[];
 	/** Lyrics in LRC format. Review before use, especially transcribed ones. */
 	lrc: string;
-	/** Where the lyrics came from: looked up on LRCLIB, or transcribed by Whisper on the server. */
-	lyricsSource: "lrclib" | "whisper";
+	lyricsSource: LyricsSource;
 }
 
 export interface SongInfo {
 	title: string;
 	artist: string;
+	/** Plain lyrics pasted in, timed to the singing instead of looking them up. */
+	lyrics?: string;
 }
 
 /** Downmixes and resamples to 16 kHz mono for Whisper, which also keeps the upload small. */
@@ -60,13 +62,15 @@ async function toWhisperInput(audio: StereoAudio): Promise<Float32Array> {
 	return rendered.getChannelData(0);
 }
 
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 function toMono(audio: StereoAudio): Float32Array {
 	return audio.left.map((left, i) => (left + audio.right[i]) / 2);
 }
 
 export async function runPipeline(
 	video: File,
-	{ title, artist }: SongInfo,
+	{ title, artist, lyrics: pasted }: SongInfo,
 	onUpdate: (update: StepUpdate) => void,
 ): Promise<PipelineResult> {
 	const reporter =
@@ -80,12 +84,16 @@ export async function runPipeline(
 	const mix = await extractAudio(video, reporter("extract"));
 	done("extract");
 
-	reporter("lyricsLookup")(null);
-	const lookup = findSyncedLyrics(title, artist, mix.left.length / mix.sampleRate).then((found) => {
-		const versions = found.length > 1 ? ` (${found.length} versions)` : "";
-		done("lyricsLookup", found[0] ? `Found: ${found[0].artistName} – ${found[0].trackName}${versions}` : "Not found");
-		return found;
-	});
+	const pastedText = pasted ? pastedLines(pasted) : [];
+	if (pastedText.length) skip("lyricsLookup");
+	else reporter("lyricsLookup")(null);
+	const lookup = pastedText.length
+		? Promise.resolve([])
+		: findSyncedLyrics(title, artist, mix.left.length / mix.sampleRate).then((found) => {
+				const versions = found.length > 1 ? ` (${found.length} versions)` : "";
+				done("lyricsLookup", found[0] ? `Found: ${found[0].artistName} – ${found[0].trackName}${versions}` : "Not found");
+				return found;
+			});
 
 	reporter("separationModel")(0);
 	let modelLoaded = false;
@@ -118,6 +126,16 @@ export async function runPipeline(
 			skip("transcribe");
 			return { lrc: best.lrc, lyricsSource: "lrclib" };
 		}
+		if (pastedText.length) {
+			const timed = matchLyrics(pastedText, heard.words);
+			if (timed) {
+				done("transcribe", `Pasted lyrics timed, ${count(timed.dropped, "line")} not heard`);
+				return { lrc: timed.lrc, lyricsSource: "pasted" };
+			}
+			// Keeps the upload; the lyrics can be pasted again in the editor.
+			done("transcribe", "Pasted lyrics didn't match the singing, so these are transcribed");
+			return { lrc: heard.lrc, lyricsSource: "whisper" };
+		}
 		if (!best) {
 			done("transcribe");
 			return { lrc: heard.lrc, lyricsSource: "whisper" };
@@ -127,7 +145,6 @@ export async function runPipeline(
 		const lines = best.lrc.split("\n").map((line) => line.replace(/^(\[[^\]]*\])+/, "").trim());
 		const matched = matchLyrics(lines, heard.words);
 		if (matched && (matched.dropped > 0 || matched.repeated > 0)) {
-			const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 			done("transcribe", `Matched to the singing: ${count(matched.dropped, "line")} left out, ${count(matched.repeated, "repeat")} added`);
 			return { lrc: matched.lrc, lyricsSource: "lrclib" };
 		}

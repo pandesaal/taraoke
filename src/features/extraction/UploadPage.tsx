@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { LyricsSource } from "../../../shared/songs";
 import { Link, useBlocker } from "react-router";
 import { BookOpen, Check, FileVideo, Loader2, Upload } from "lucide-react";
 import { panel, primaryButton, secondaryButton, textField } from "../../components/styles";
@@ -66,6 +67,7 @@ export function UploadPage() {
 	const [file, setFile] = useState<File | null>(null);
 	const [title, setTitle] = useState("");
 	const [artist, setArtist] = useState("");
+	const [pastedLyrics, setPastedLyrics] = useState("");
 	const [running, setRunning] = useState(false);
 	const [steps, setSteps] = useState<StepState>({});
 	const [error, setError] = useState<string | null>(null);
@@ -99,7 +101,7 @@ export function UploadPage() {
 		setAdded(null);
 		try {
 			const info = { title: title.trim() || file.name.replace(/\.[^.]+$/, ""), artist: artist.trim() };
-			const { bgm, vocals, ...result } = await runPipeline(file, info, updateStep);
+			const { bgm, vocals, ...result } = await runPipeline(file, { ...info, lyrics: pastedLyrics }, updateStep);
 			updateStep({ step: "save", status: "active", progress: 0 });
 			const saved = await addSong(
 				{ id: crypto.randomUUID(), ...info, createdAt: Date.now(), ...result, notesVersion: NOTES_VERSION },
@@ -112,6 +114,7 @@ export function UploadPage() {
 			setFile(null);
 			setTitle("");
 			setArtist("");
+			setPastedLyrics("");
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -119,9 +122,9 @@ export function UploadPage() {
 		}
 	};
 
-	const saveLyrics = async (song: StoredSong, lrc: string) => {
+	const saveLyrics = async (song: StoredSong, lrc: string, lyricsSource?: LyricsSource) => {
 		try {
-			setAdded(await updateSong(song.id, { lrc }));
+			setAdded(await updateSong(song.id, { lrc, lyricsSource }));
 		} catch (err) {
 			alert(`Couldn't save the lyrics: ${err instanceof Error ? err.message : err}`);
 		}
@@ -133,7 +136,7 @@ export function UploadPage() {
 				<h1 className="text-5xl md:text-6xl">Add a song</h1>
 				<p className="mt-2 max-w-2xl text-lg text-white/60">
 					Upload a music video. It's split into a backing track and vocals, and the lyrics are looked up
-					online or transcribed from the vocals. The result is saved to the songbook.
+					online, pasted in, or transcribed from the vocals. The result is saved to the songbook.
 				</p>
 			</header>
 
@@ -183,6 +186,19 @@ export function UploadPage() {
 						className={textField}
 					/>
 				</div>
+				<label className="flex flex-col gap-2">
+					<span className="text-sm text-white/60">
+						Lyrics (optional). Paste them to have them timed to the singing; leave empty to look them up online.
+					</span>
+					<textarea
+						value={pastedLyrics}
+						onChange={(event) => setPastedLyrics(event.target.value)}
+						placeholder="One line per lyric line"
+						disabled={running}
+						spellCheck={false}
+						className="h-40 w-full resize-y rounded-2xl bg-ink-900 p-4 text-sm leading-relaxed text-white/90 ring-2 ring-transparent outline-none focus:ring-magenta disabled:opacity-60"
+					/>
+				</label>
 				<button type="button" onClick={process} disabled={!file || running} className={`${primaryButton} py-3 text-lg`}>
 					{running && <Loader2 size={20} className="animate-spin" />}
 					{running ? "Processing…" : "Make it karaoke"}
@@ -211,7 +227,7 @@ export function UploadPage() {
 					<LyricsEditor
 						key={added.id}
 						song={added}
-						onSave={(lrc) => void saveLyrics(added, lrc)}
+						onSave={(lrc, source) => void saveLyrics(added, lrc, source)}
 						onPlay={(lrc) => void play(added, lrc)}
 					/>
 				</>

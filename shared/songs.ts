@@ -13,6 +13,10 @@ export interface SongNote {
 	midi: number;
 }
 
+/** Looked up on LRCLIB, transcribed by Whisper, or pasted and timed to the vocals. */
+export const LYRICS_SOURCES = ["lrclib", "whisper", "pasted"] as const;
+export type LyricsSource = (typeof LYRICS_SOURCES)[number];
+
 export interface SongRecord {
 	id: string;
 	title: string;
@@ -24,7 +28,7 @@ export interface SongRecord {
 	/** NOTES_VERSION the notes were extracted with. Missing means version 1. */
 	notesVersion?: number;
 	/** Missing on songs saved before lyrics lookup was added (those were transcribed). */
-	lyricsSource?: "lrclib" | "whisper";
+	lyricsSource?: LyricsSource;
 	/** MIME type and name of the uploaded file, to tell audio-only uploads from videos. */
 	videoType: string;
 	videoName: string;
@@ -35,4 +39,4 @@ export interface SongRecord {
 }
 
 /** Fields that can be changed after a song is added. */
-export type SongUpdate = Partial<Pick<SongRecord, "title" | "artist" | "lrc" | "notes" | "notesVersion">>;
+export type SongUpdate = Partial<Pick<SongRecord, "title" | "artist" | "lrc" | "lyricsSource" | "notes" | "notesVersion">>;

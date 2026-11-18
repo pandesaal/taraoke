@@ -208,7 +208,7 @@ songsRouter.post("/", localOnly, express.json({ limit: "20mb" }), async (req, re
 songsRouter.patch("/:id", localOnly, express.json({ limit: "20mb" }), async (req, res) => {
 	const body = req.body as SongUpdate;
 	const update: SongUpdate = {};
-	for (const key of ["title", "artist", "lrc", "notes", "notesVersion"] as const) {
+	for (const key of ["title", "artist", "lrc", "lyricsSource", "notes", "notesVersion"] as const) {
 		if (body?.[key] !== undefined) Object.assign(update, { [key]: body[key] });
 	}
 	try {

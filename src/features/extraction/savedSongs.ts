@@ -2,12 +2,15 @@
 import { fetchFile, updateSong, type StoredSong } from "../../songs/library";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
 import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
+import { matchLyrics, pastedLines } from "./matchLyrics";
+import { transcribeLyrics } from "./transcribeLyrics";
+import { WHISPER_SAMPLE_RATE } from "./types";
 import { extractNotesInWorker } from "./workerClient";
 
 const SAMPLE_RATE = 44100;
 
-async function decodeVocals(song: StoredSong) {
-	const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+async function decodeVocals(song: StoredSong, sampleRate = SAMPLE_RATE) {
+	const context = new OfflineAudioContext(1, 1, sampleRate);
 	const audio = await context.decodeAudioData(await (await fetchFile(song.id, "vocals")).arrayBuffer());
 	const mono = audio.getChannelData(0).slice();
 	if (audio.numberOfChannels > 1) {
@@ -30,4 +33,13 @@ export async function resyncLyrics(song: StoredSong): Promise<string | null> {
 	const { mono, sampleRate } = await decodeVocals(song);
 	const found = await findSyncedLyrics(song.title, song.artist, mono.length / sampleRate);
 	return bestAlignedLyrics(found, mono, sampleRate)?.lrc ?? null;
+}
+
+/** Times pasted lyrics to the song's vocals (transcribed on the server). Null when they don't match. */
+export async function timePastedLyrics(song: StoredSong, text: string): Promise<string | null> {
+	const lines = pastedLines(text);
+	if (!lines.length) return null;
+	const { mono } = await decodeVocals(song, WHISPER_SAMPLE_RATE);
+	const { words } = await transcribeLyrics(mono, WHISPER_SAMPLE_RATE);
+	return matchLyrics(lines, words)?.lrc ?? null;
 }

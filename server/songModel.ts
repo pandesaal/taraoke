@@ -1,6 +1,6 @@
 // Mongoose model for a song's details (see SongRecord).
 import mongoose from "mongoose";
-import { SONG_FILE_KINDS, type SongRecord } from "../shared/songs.ts";
+import { LYRICS_SOURCES, SONG_FILE_KINDS, type SongRecord } from "../shared/songs.ts";
 
 const noteSchema = new mongoose.Schema(
 	{
@@ -20,7 +20,7 @@ const songSchema = new mongoose.Schema<SongRecord>(
 		lrc: { type: String, required: true },
 		notes: { type: [noteSchema], default: undefined },
 		notesVersion: Number,
-		lyricsSource: { type: String, enum: ["lrclib", "whisper"] },
+		lyricsSource: { type: String, enum: LYRICS_SOURCES },
 		cover: { type: String, enum: ["itunes", "none"] },
 		videoType: { type: String, default: "" },
 		videoName: { type: String, default: "" },

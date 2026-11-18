@@ -171,3 +171,11 @@ export function matchLyrics(lyricLines: string[], words: TimedWord[]): MatchedLy
 		coverage,
 	};
 }
+
+/** Pasted lyrics as lines: no section labels like [Chorus], no timestamps. */
+export function pastedLines(text: string) {
+	return text
+		.split("\n")
+		.map((line) => line.replace(/^(\[\d+:\d+(\.\d+)?\])+/, "").trim())
+		.filter((line) => line && !/^[[(].*[\])]$/.test(line));
+}

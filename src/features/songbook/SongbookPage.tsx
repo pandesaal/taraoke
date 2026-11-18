@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { LyricsSource } from "../../../shared/songs";
 import { Link } from "react-router";
 import { ListMusic, ListPlus, Loader2, Music, Play, Search, Trash2, Upload } from "lucide-react";
 import { SongCover } from "../../components/SongCover";
@@ -93,9 +94,9 @@ export function SongbookPage() {
 
 	const { playing, preparing, play, stop } = useSongPlayer(replaceSong);
 
-	const saveLyrics = async (song: StoredSong, lrc: string) => {
+	const saveLyrics = async (song: StoredSong, lrc: string, lyricsSource?: LyricsSource) => {
 		try {
-			replaceSong(await updateSong(song.id, { lrc }));
+			replaceSong(await updateSong(song.id, { lrc, lyricsSource }));
 		} catch (err) {
 			alert(`Couldn't save the lyrics: ${err instanceof Error ? err.message : err}`);
 		}
@@ -236,7 +237,7 @@ export function SongbookPage() {
 				<LyricsEditor
 					key={editing.id}
 					song={editing}
-					onSave={(lrc) => void saveLyrics(editing, lrc)}
+					onSave={(lrc, source) => void saveLyrics(editing, lrc, source)}
 					onPlay={(lrc) => void play(editing, lrc)}
 				/>
 			)}
