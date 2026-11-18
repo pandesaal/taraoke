@@ -37,6 +37,7 @@ export async function connectSongs() {
 	await mongoose.connection.collection("songFiles.files").createIndex({ "metadata.songId": 1, "metadata.kind": 1 });
 	console.log(`[songs] Connected to MongoDB database "${MONGODB_DB}"`);
 	void cacheAllFiles();
+	void removeOrphanChunks().catch((err) => console.error("[songs] Chunk cleanup failed:", err));
 	// Songs saved before covers were added, or whose lookup failed (e.g. offline).
 	for (const song of await SongModel.find({ cover: { $exists: false } }, { id: 1 })) queueCoverLookup(song.id);
 }
@@ -65,7 +66,7 @@ async function lookUpCover(songId: string) {
 	await deleteFiles(songId, "cover");
 	if (found) {
 		const metadata: FileMetadata = { songId, kind: "cover", contentType: found.contentType };
-		await pipeline(Readable.from(Buffer.from(found.image)), bucket().openUploadStream(`${songId}/cover`, { metadata }));
+		await saveFile(Readable.from(Buffer.from(found.image)), metadata);
 	}
 	// The title or artist may have changed meanwhile; that change queued its own lookup.
 	await SongModel.updateOne({ id: songId }, { $set: { cover: found ? "itunes" : "none" } });
@@ -88,6 +89,35 @@ function bucket() {
 	const db = mongoose.connection.db;
 	if (!db) throw new Error("Not connected to the database");
 	return new mongoose.mongo.GridFSBucket(db, { bucketName: "songFiles" });
+}
+
+/** Saves a file; if it fails partway, its chunks are removed too. */
+async function saveFile(source: NodeJS.ReadableStream, metadata: FileMetadata) {
+	const upload = bucket().openUploadStream(`${metadata.songId}/${metadata.kind}`, { metadata });
+	try {
+		await pipeline(source, upload);
+	} catch (err) {
+		await upload.abort().catch(() => {});
+		throw err;
+	}
+}
+
+// Leave room for uploads still in progress.
+const ORPHAN_AGE_MS = 60 * 60_000;
+
+/** Deletes chunks left by uploads that never finished (from before saveFile cleaned up). */
+async function removeOrphanChunks() {
+	const db = mongoose.connection.db;
+	if (!db) return;
+	const chunks = db.collection("songFiles.chunks");
+	const files = db.collection("songFiles.files");
+	const ids: mongoose.mongo.ObjectId[] = await chunks.distinct("files_id");
+	const cutoff = Date.now() - ORPHAN_AGE_MS;
+	for (const id of ids) {
+		if (id.getTimestamp().getTime() > cutoff || (await files.countDocuments({ _id: id }, { limit: 1 }))) continue;
+		const { deletedCount } = await chunks.deleteMany({ files_id: id });
+		console.log(`[songs] Removed ${deletedCount} chunks of an unfinished upload`);
+	}
 }
 
 type StoredFile = mongoose.mongo.GridFSFile;
@@ -257,7 +287,7 @@ songsRouter.put("/:id/files/:kind", localOnly, async (req: Request<{ id: string;
 			kind,
 			contentType: req.headers["content-type"] ?? "application/octet-stream",
 		};
-		await pipeline(req, bucket().openUploadStream(`${id}/${kind}`, { metadata }));
+		await saveFile(req, metadata);
 		fileLookups.delete(`${id}/${kind}`);
 		await SongModel.updateOne({ id }, { $addToSet: { files: kind } });
 		res.status(204).end();
@@ -285,7 +315,7 @@ songsRouter.put(
 			}
 			await deleteFiles(id, "cover");
 			const metadata: FileMetadata = { songId: id, kind: "cover", contentType };
-			await pipeline(Readable.from(req.body), bucket().openUploadStream(`${id}/cover`, { metadata }));
+			await saveFile(Readable.from(req.body), metadata);
 			res.json(await SongModel.findOneAndUpdate({ id }, { $set: { cover: "uploaded" } }, { new: true }));
 		} catch (err) {
 			fail(res, err);
