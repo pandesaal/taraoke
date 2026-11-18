@@ -2,7 +2,7 @@
 import type { Server } from "socket.io";
 import type { PublicUser } from "../shared/accounts.ts";
 import type { SocialClientEvents, SocialServerEvents, SocialState } from "../shared/social.ts";
-import { sessionUserId, UserModel } from "./accounts.ts";
+import { sessionUserId, tokenUserId, UserModel } from "./accounts.ts";
 import { friendIds } from "./friends.ts";
 import { onLobbyEvent, partiesHostedBy, partyInfo } from "./lobby.ts";
 
@@ -60,8 +60,8 @@ export function attachSocial(io: Server) {
 	});
 
 	social.on("connection", (socket) => {
-		// Identified by the sign-in cookie; signed-out devices have nothing to hear here.
-		const userId = sessionUserId(socket.handshake.headers.cookie);
+		// Identified by the sign-in token or cookie; signed-out devices have nothing to hear here.
+		const userId = tokenUserId(socket.handshake.auth?.token) ?? sessionUserId(socket.handshake.headers.cookie);
 		if (!userId) {
 			socket.disconnect(true);
 			return;

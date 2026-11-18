@@ -2,6 +2,7 @@
 import { createContext, useContext } from "react";
 import type { Account } from "../../../shared/accounts";
 import { SERVER_URL } from "../../lib/serverUrl";
+import { authFetch, saveSessionToken } from "../../lib/session";
 
 export interface AccountState {
 	/** Undefined while checking for a saved sign-in. */
@@ -26,9 +27,12 @@ export function useAccount() {
 
 /** Calls the accounts API; throws its error message. */
 export async function accountRequest(path: string, init?: RequestInit): Promise<Account | null> {
-	const response = await fetch(`${SERVER_URL}/api/account${path}`, { credentials: "include", ...init });
+	const response = await authFetch(`${SERVER_URL}/api/account${path}`, init);
 	const body = await response.json().catch(() => ({}));
 	if (!response.ok) throw new Error(body.error ?? `Something went wrong (${response.status}).`);
+	// Sign-up and sign-in hand back a token; signed out (or expired) drops it.
+	if (body.token) saveSessionToken(body.token);
+	else if (body.account === null) saveSessionToken(null);
 	return body.account ?? null;
 }
 

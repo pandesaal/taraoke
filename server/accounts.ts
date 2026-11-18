@@ -72,29 +72,43 @@ const sign = (payload: string) => createHmac("sha256", SECRET).update(payload).d
 /** Signs links that need no cookie or session, like highlight videos. */
 export const signValue = sign;
 
-/** The signed-in user's id, from a request's Cookie header (also used for socket connections). */
-export function sessionUserId(cookieHeader: string | undefined): string | null {
-	const raw = cookieHeader
-		?.split(";")
-		.map((part) => part.trim().split("="))
-		.find(([name]) => name === COOKIE)?.[1];
-	if (!raw) return null;
-	const [userId, expires, signature] = decodeURIComponent(raw).split(".");
+/** The user id in a session token, if it's valid and unexpired. */
+export function tokenUserId(token: unknown): string | null {
+	if (typeof token !== "string" || !token) return null;
+	const [userId, expires, signature] = token.split(".");
 	if (!userId || !expires || !signature || Number(expires) < Date.now()) return null;
 	const expected = Buffer.from(sign(`${userId}.${expires}`));
 	const given = Buffer.from(signature);
 	return expected.length === given.length && timingSafeEqual(expected, given) ? userId : null;
 }
 
+/** The signed-in user's id, from a request's Cookie header (also used for socket connections). */
+export function sessionUserId(cookieHeader: string | undefined): string | null {
+	const raw = cookieHeader
+		?.split(";")
+		.map((part) => part.trim().split("="))
+		.find(([name]) => name === COOKIE)?.[1];
+	return raw ? tokenUserId(decodeURIComponent(raw)) : null;
+}
+
+// The app sends the token as a header when it's on another site (cookies don't cross sites).
+function requestUserId(req: Request) {
+	const bearer = req.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+	return tokenUserId(bearer) ?? sessionUserId(req.get("cookie"));
+}
+
+/** Signs the user in; returns the token for the app to keep. */
 function startSession(req: Request, res: Response, userId: string) {
 	const expires = Date.now() + SESSION_DAYS * 86_400_000;
-	res.cookie(COOKIE, `${userId}.${expires}.${sign(`${userId}.${expires}`)}`, {
+	const token = `${userId}.${expires}.${sign(`${userId}.${expires}`)}`;
+	res.cookie(COOKIE, token, {
 		httpOnly: true,
 		sameSite: "lax",
 		secure: req.secure || req.get("x-forwarded-proto") === "https",
 		maxAge: SESSION_DAYS * 86_400_000,
 		path: "/",
 	});
+	return token;
 }
 
 // --- Passwords ---
@@ -123,7 +137,7 @@ accountsRouter.use((_req, res, next) => {
 const fail = (res: Response, status: number, error: string) => res.status(status).json({ error });
 
 export async function currentUser(req: Request) {
-	const id = sessionUserId(req.get("cookie"));
+	const id = requestUserId(req);
 	return id ? UserModel.findOne({ id }) : null;
 }
 
@@ -147,8 +161,8 @@ accountsRouter.post("/signup", express.json(), async (req, res) => {
 		displayName,
 		passwordHash: await hashPassword(password),
 	});
-	startSession(req, res, user.id);
-	res.status(201).json({ account: toAccount(user) });
+	const token = startSession(req, res, user.id);
+	res.status(201).json({ account: toAccount(user), token });
 });
 
 accountsRouter.post("/login", express.json(), async (req, res) => {
@@ -156,8 +170,8 @@ accountsRouter.post("/login", express.json(), async (req, res) => {
 	const user = await UserModel.findOne({ username }).select("+passwordHash");
 	if (!user || !(await checkPassword(String(req.body?.password ?? ""), user.passwordHash)))
 		return fail(res, 401, "Wrong username or password.");
-	startSession(req, res, user.id);
-	res.json({ account: toAccount(user) });
+	const token = startSession(req, res, user.id);
+	res.json({ account: toAccount(user), token });
 });
 
 accountsRouter.post("/logout", (_req, res) => {
@@ -253,6 +267,8 @@ accountsRouter.get("/users/:id/avatar", requireStorage, async (req: Request<{ id
 
 const GOOGLE_ID = process.env.GOOGLE_CLIENT_ID;
 const GOOGLE_SECRET = process.env.GOOGLE_CLIENT_SECRET;
+// Where the web app lives when it's a separate site from this server (e.g. a Render static site).
+const WEB_APP_URL = (process.env.WEB_APP_URL ?? "").replace(/\/$/, "");
 const OAUTH_COOKIE = "taraoke_oauth";
 const OAUTH_MINUTES = 10;
 
@@ -324,7 +340,7 @@ accountsRouter.get("/google/callback", async (req, res) => {
 	const split = saved.indexOf("|");
 	const [state, back] = split === -1 ? ["", ""] : [saved.slice(0, split), safeBack(saved.slice(split + 1))];
 	res.clearCookie(OAUTH_COOKIE, { path: "/api/account/google" });
-	const failed = () => res.redirect("/account?error=google");
+	const failed = () => res.redirect(`${WEB_APP_URL}/account?error=google`);
 	if (!GOOGLE_ID || !GOOGLE_SECRET || !state || req.query.state !== state || typeof req.query.code !== "string")
 		return failed();
 
@@ -364,8 +380,9 @@ accountsRouter.get("/google/callback", async (req, res) => {
 				}
 			}
 		}
-		startSession(req, res, user.id);
-		res.redirect(back || "/profile");
+		const token = startSession(req, res, user.id);
+		// In the fragment, so it never reaches a server; the app saves it and clears the address.
+		res.redirect(`${WEB_APP_URL}${back || "/profile"}#session=${encodeURIComponent(token)}`);
 	} catch (err) {
 		console.error("[accounts] Google sign-in failed:", err);
 		failed();

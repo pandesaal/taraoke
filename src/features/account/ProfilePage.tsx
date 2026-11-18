@@ -15,6 +15,7 @@ import { myClips } from "../highlights/highlightsApi";
 import { HighlightReel, KEPT_NOTE } from "../highlights/HighlightReel";
 import { useAccount } from "./useAccount";
 import { SERVER_URL } from "../../lib/serverUrl";
+import { authFetch } from "../../lib/session";
 
 const box = "min-h-40 rounded-2xl bg-ink-700 p-3";
 const empty = "p-2 text-white/50";
@@ -32,7 +33,7 @@ export function ProfilePage() {
 	}, []);
 	useEffect(() => {
 		if (!accountId) return;
-		fetch(`${SERVER_URL}/api/account/me/activity`, { credentials: "include" })
+		authFetch(`${SERVER_URL}/api/account/me/activity`)
 			.then((r) => r.json())
 			.then((body) => setActivity(body.activity ?? []), () => setActivity([]));
 		getFriends().then((list) => setFriends(list.friends.length), () => {});

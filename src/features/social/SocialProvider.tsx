@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { io, type Socket } from "socket.io-client";
 import type { SocialClientEvents, SocialServerEvents, SocialState } from "../../../shared/social";
 import { SERVER_URL } from "../../lib/serverUrl";
+import { sessionToken } from "../../lib/session";
 import { useAccount } from "../account/useAccount";
 import { SocialContext, type Social } from "./useSocial";
 
@@ -15,10 +16,14 @@ export function SocialProvider({ children }: { children: ReactNode }) {
 	const [state, setState] = useState<{ accountId: string; data: SocialState } | null>(null);
 	const accountId = account?.id;
 
-	// A fresh connection per account: the server reads who you are from the sign-in cookie when it connects.
+	// A fresh connection per account: the server reads who you are from the sign-in token when it connects.
 	useEffect(() => {
 		if (!accountId) return;
-		const next: SocialSocket = io(`${SERVER_URL}/social`, { forceNew: true, withCredentials: true });
+		const next: SocialSocket = io(`${SERVER_URL}/social`, {
+			forceNew: true,
+			withCredentials: true,
+			auth: { token: sessionToken() },
+		});
 		next.on("social:state", (data) => setState({ accountId, data }));
 		socket.current = next;
 		return () => {

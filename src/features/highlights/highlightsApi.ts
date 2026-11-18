@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Session } from "../../../shared/events";
 import { PARTY_SESSION_HEADER, type HighlightClip } from "../../../shared/highlights";
 import { SERVER_URL } from "../../lib/serverUrl";
+import { authFetch } from "../../lib/session";
 import { useLobby } from "../lobby/useLobby";
 
 const API = `${SERVER_URL}/api/highlights`;
@@ -33,7 +34,7 @@ export async function uploadClip(
 }
 
 async function list(path: string, init?: RequestInit) {
-	const response = await fetch(`${API}${path}`, { credentials: "include", ...init });
+	const response = await authFetch(`${API}${path}`, init);
 	if (!response.ok) throw new Error(`Couldn't load highlights (${response.status})`);
 	return ((await response.json()).clips as HighlightClip[]).map(absolute);
 }

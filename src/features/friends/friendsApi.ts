@@ -1,5 +1,6 @@
 import type { FriendGroup, FriendsList, PublicProfile, PublicUser, Relation } from "../../../shared/accounts";
 import { SERVER_URL } from "../../lib/serverUrl";
+import { authFetch } from "../../lib/session";
 
 export type FoundUser = PublicUser & { relation: Relation };
 
@@ -13,7 +14,7 @@ export class ApiError extends Error {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-	const response = await fetch(`${SERVER_URL}/api/account${path}`, { credentials: "include", ...init });
+	const response = await authFetch(`${SERVER_URL}/api/account${path}`, init);
 	const body = await response.json().catch(() => ({}));
 	if (!response.ok) throw new ApiError(body.error ?? `Something went wrong (${response.status}).`, body.code);
 	return body as T;

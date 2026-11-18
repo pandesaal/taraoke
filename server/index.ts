@@ -18,7 +18,8 @@ import { prepareWhisper, transcribe } from "./transcribe.ts";
 const PORT = Number(process.env.PORT ?? 3001);
 
 const app = express();
-app.use(cors());
+// Reflects the app's origin, so it can send credentials from another site.
+app.use(cors({ origin: true, credentials: true }));
 // The app may be on another origin (VITE_SERVER_URL) and is cross-origin isolated.
 app.use((_req, res, next) => {
 	res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
@@ -64,7 +65,7 @@ if (existsSync(`${WEB_APP}/index.html`)) {
 
 const httpServer = createServer(app);
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
-	cors: { origin: true },
+	cors: { origin: true, credentials: true },
 });
 
 attachLobby(io);
