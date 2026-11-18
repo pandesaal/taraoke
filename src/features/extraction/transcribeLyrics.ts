@@ -1,5 +1,6 @@
 // Transcribes the vocal stem into time-synced lyrics on the server, which runs whisper.cpp (see server/transcribe.ts).
 import { SERVER_URL } from "../../lib/serverUrl";
+import type { TimedWord } from "../../../shared/lrc";
 
 /** Encodes mono samples as a 16-bit PCM WAV file. */
 function encodeWav(samples: Float32Array, sampleRate: number): Blob {
@@ -28,8 +29,11 @@ function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 	return new Blob([buffer], { type: "audio/wav" });
 }
 
-/** Transcribes mono vocals into LRC lyrics. */
-export async function transcribeLyrics(vocals: Float32Array, sampleRate: number): Promise<string> {
+/** Transcribes mono vocals into LRC lyrics, and each sung word with its timing. */
+export async function transcribeLyrics(
+	vocals: Float32Array,
+	sampleRate: number,
+): Promise<{ lrc: string; words: TimedWord[] }> {
 	let response: Response;
 	try {
 		response = await fetch(`${SERVER_URL}/api/transcribe`, {
@@ -40,9 +44,9 @@ export async function transcribeLyrics(vocals: Float32Array, sampleRate: number)
 	} catch {
 		throw new Error(`Can't reach the server at ${SERVER_URL} to transcribe lyrics. Is it running (npm run server)?`);
 	}
-	const result = (await response.json().catch(() => ({}))) as { lrc?: string; error?: string };
+	const result = (await response.json().catch(() => ({}))) as { lrc?: string; words?: TimedWord[]; error?: string };
 	if (!response.ok || result.lrc === undefined) {
 		throw new Error(`Lyrics transcription failed: ${result.error ?? response.statusText}`);
 	}
-	return result.lrc;
+	return { lrc: result.lrc, words: result.words ?? [] };
 }

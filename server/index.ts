@@ -13,7 +13,7 @@ import { attachLobby } from "./lobby.ts";
 import { attachSocial } from "./social.ts";
 import { localOnly } from "./localOnly.ts";
 import { connectSongs, songsRouter } from "./songs.ts";
-import { prepareWhisper, transcribeToLrc } from "./transcribe.ts";
+import { prepareWhisper, transcribe } from "./transcribe.ts";
 
 const PORT = Number(process.env.PORT ?? 3001);
 
@@ -35,7 +35,7 @@ app.post("/api/transcribe", localOnly, express.raw({ type: "audio/wav", limit: "
 		return;
 	}
 	try {
-		res.json({ lrc: await transcribeToLrc(req.body) });
+		res.json(await transcribe(req.body));
 	} catch (err) {
 		console.error("[whisper] Transcription failed:", err);
 		res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

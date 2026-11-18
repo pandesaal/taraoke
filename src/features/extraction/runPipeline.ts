@@ -113,7 +113,7 @@ export async function runPipeline(
 
 		// Whisper can't report progress, only that it's working.
 		reporter("transcribe")(null);
-		const lrc = await transcribeLyrics(await toWhisperInput(stems.vocals), WHISPER_SAMPLE_RATE);
+		const { lrc } = await transcribeLyrics(await toWhisperInput(stems.vocals), WHISPER_SAMPLE_RATE);
 		done("transcribe");
 		return { lrc, lyricsSource: "whisper" };
 	})();

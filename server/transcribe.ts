@@ -136,8 +136,11 @@ function toWords(segments: WhisperSegment[]): TimedWord[] {
 // whisper.cpp uses all CPU/GPU resources, so transcriptions run one at a time.
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Transcribes a WAV file (any sample rate; it's resampled to 16 kHz mono) into LRC lyrics. */
-export function transcribeToLrc(wav: Buffer): Promise<string> {
+/**
+ * Transcribes a WAV file (any sample rate; it's resampled to 16 kHz mono) into LRC lyrics,
+ * plus each word with its timing (for matching known lyrics to what's sung).
+ */
+export function transcribe(wav: Buffer): Promise<{ lrc: string; words: TimedWord[] }> {
 	const job = queue.then(async () => {
 		await prepareWhisper();
 		const dir = await mkdtemp(path.join(tmpdir(), "taraoke-"));
@@ -187,7 +190,8 @@ export function transcribeToLrc(wav: Buffer): Promise<string> {
 			const result = JSON.parse(await readFile(`${output}.json`, "utf8")) as {
 				transcription: WhisperSegment[];
 			};
-			return wordsToLrc(toWords(result.transcription));
+			const words = toWords(result.transcription);
+			return { lrc: wordsToLrc(words), words };
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}
