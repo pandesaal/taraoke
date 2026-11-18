@@ -5,7 +5,6 @@ import { ListMusic, ListPlus, Loader2, Music, Play, Search, Trash2, Upload } fro
 import { SongCover } from "../../components/SongCover";
 import { brandIconButton, panel, primaryButton, secondaryButton, textField } from "../../components/styles";
 import { listBrowserSongs, moveToServer, type BrowserSong } from "../../songs/browserSongs";
-import { demoSongs, isDemoSong } from "../../songs/demoSongs";
 import { deleteSong, listSongs, updateSong, type StoredSong } from "../../songs/library";
 import { KaraokeStage } from "../stage/KaraokeStage";
 import { LyricsEditor } from "./LyricsEditor";
@@ -78,7 +77,7 @@ export function SongbookPage() {
 	const refreshLibrary = useCallback(() => {
 		listSongs().then(
 			(songs) => {
-				setLibrary([...demoSongs, ...songs]);
+				setLibrary(songs);
 				setError(null);
 			},
 			(err) => setError(`Couldn't load the songbook: ${err instanceof Error ? err.message : err}`),
@@ -189,11 +188,11 @@ export function SongbookPage() {
 									{new Date(song.createdAt).toLocaleDateString()}
 								</p>
 							</div>
-							{!isDemoSong(song) && <FavoriteButton songId={song.id} title={song.title} />}
+							<FavoriteButton songId={song.id} title={song.title} />
 							{CAN_EDIT_SONGS && (
 								<button
 									type="button"
-									onClick={() => !isDemoSong(song) && setEditing(song)}
+									onClick={() => setEditing(song)}
 									aria-label={`Edit lyrics of ${song.title}`}
 									title="Edit lyrics"
 									className="cursor-pointer rounded-full p-2 text-orange transition hover:bg-orange/10">
@@ -203,7 +202,6 @@ export function SongbookPage() {
 							<button
 								type="button"
 								onClick={() => {
-									if (isDemoSong(song)) return;
 									// Playing from the list closes the editor.
 									setEditing(null);
 									void play(song);
@@ -221,7 +219,7 @@ export function SongbookPage() {
 							{CAN_EDIT_SONGS && (
 								<button
 									type="button"
-									onClick={() => !isDemoSong(song) && void remove(song)}
+									onClick={() => void remove(song)}
 									aria-label={`Delete ${song.title}`}
 									title="Delete"
 									className="cursor-pointer rounded-full p-1.5 text-white/40 transition hover:text-pink sm:p-2">
