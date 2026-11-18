@@ -73,6 +73,7 @@ attachSocial(io as unknown as Server);
 httpServer.listen(PORT, () => {
 	console.log(`Lobby server listening on http://localhost:${PORT}`);
 	connectSongs().catch((err) => console.error("[songs] Couldn't connect to MongoDB (set MONGODB_URI in .env):", err));
-	// Gets the model and whisper.cpp ready now, so the first upload doesn't wait for it.
-	prepareWhisper().catch((err) => console.error("[whisper] Setup failed:", err));
+	// Uploads are local-only, so the deployed server skips whisper (it needs too much memory).
+	if (process.env.NODE_ENV !== "production")
+		prepareWhisper().catch((err) => console.error("[whisper] Setup failed:", err));
 });
