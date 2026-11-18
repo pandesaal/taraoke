@@ -151,6 +151,8 @@ export interface SingerUpdate {
 	score: number;
 	sang: boolean;
 	micOn: boolean;
+	/** Loudest mic level (RMS, 0 to 1) since the last update, for spotting hype moments. */
+	level?: number;
 }
 
 export type PlaybackCommand = "play" | "pause" | "restart";

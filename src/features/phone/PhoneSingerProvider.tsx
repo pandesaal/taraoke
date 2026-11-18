@@ -129,11 +129,14 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 	}, [songItemId, attempt, scorer, trail, socket]);
 
 	const getTimeMs = useCallback(() => (playbackRef.current ? playbackTimeMs(playbackRef.current) : 0), []);
+	// Loudest level since the last update; singing along counts too (it's hype).
+	const level = useRef(0);
 
 	const handlePitch = useCallback<PitchListener>(
 		(reading, volume) => {
 			const pb = playbackRef.current;
 			if (!micOnRef.current || !pb || pb.status !== "playing" || !sung.current.itemId) return;
+			level.current = Math.max(level.current, volume);
 			const clockMs = getTimeMs();
 			const midi = reading && frequencyToMidi(reading.frequency);
 			latency.add(clockMs, midi);
@@ -225,7 +228,9 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 				score: live,
 				sang: s.sangMs >= SANG_MS,
 				micOn: micOnRef.current,
+				level: level.current,
 			});
+			level.current = 0;
 		}, UPDATE_MS);
 		return () => window.clearInterval(timer);
 	}, [itemId, scoreKey, song, playback?.status, scorer, latency, getTimeMs, socket]);

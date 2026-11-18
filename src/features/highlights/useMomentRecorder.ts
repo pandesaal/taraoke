@@ -1,11 +1,13 @@
 // On the host: counts down to each moment and records it from the camera.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { startRecording, type Recording } from "./camera";
-import { COUNTDOWN_MS, type Moment } from "./moments";
+import { COUNTDOWN_MS, MAX_CLIPS_PER_SONG, type Moment } from "./moments";
 
 const CHECK_MS = 100;
 // A clip cut short (the song skipped or ended early) is kept if it's at least this long.
 const MIN_KEPT_MS = 3000;
+// A detected hype moment records this long, starting right away.
+const HYPE_MS = 10_000;
 
 export function useMomentRecorder({
 	stream,
@@ -32,6 +34,8 @@ export function useMomentRecorder({
 		attemptRef.current = attempt;
 	}, [attempt]);
 	const done = useRef(new Set<Moment>());
+	// Hype moments detected during this try, added to the preset ones.
+	const hype = useRef<Moment[]>([]);
 
 	// Saves (or drops, if too short) whatever is being recorded.
 	const finishRef = useRef<(endMs: number) => Promise<void>>(async () => {});
@@ -50,7 +54,18 @@ export function useMomentRecorder({
 	// A new attempt records every moment again.
 	useEffect(() => {
 		done.current = new Set();
+		hype.current = [];
 	}, [attempt]);
+
+	/** Something exciting is happening: record now, if there's room (presets come first). */
+	const triggerHype = useCallback(() => {
+		if (!stream || active.current) return;
+		const timeMs = getTimeMs();
+		const endMs = timeMs + HYPE_MS;
+		const clash = moments.some((m) => m.startMs - COUNTDOWN_MS < endMs && m.endMs > timeMs);
+		if (clash || moments.length + hype.current.length >= MAX_CLIPS_PER_SONG) return;
+		hype.current = [...hype.current, { startMs: timeMs, endMs, kind: "hype" }];
+	}, [stream, getTimeMs, moments]);
 
 	useEffect(() => {
 		if (!stream) return;
@@ -69,7 +84,9 @@ export function useMomentRecorder({
 				if (timeMs >= current.moment.endMs || timeMs < current.moment.startMs - 1000)
 					void finishRef.current(Math.min(scrubbed ? before : timeMs, current.moment.endMs));
 			} else if (playing) {
-				const now = moments.find((m) => !done.current.has(m) && timeMs >= m.startMs && timeMs < m.endMs - MIN_KEPT_MS);
+				const now = [...moments, ...hype.current].find(
+					(m) => !done.current.has(m) && timeMs >= m.startMs && timeMs < m.endMs - MIN_KEPT_MS,
+				);
 				if (now) {
 					done.current.add(now);
 					active.current = { moment: now, recording: startRecording(stream), startedAt: timeMs, attempt: attemptRef.current };
@@ -86,5 +103,5 @@ export function useMomentRecorder({
 	// The song ends or changes: keep what was recorded.
 	useEffect(() => () => void finishRef.current(getTimeMs()), [getTimeMs]);
 
-	return { countdown: stream ? countdown : null, recording: stream !== null && recording };
+	return { countdown: stream ? countdown : null, recording: stream !== null && recording, triggerHype };
 }

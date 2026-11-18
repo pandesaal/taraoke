@@ -11,6 +11,8 @@ export interface Moment {
 const MIN_CLIP_MS = 8000;
 const MAX_CLIP_MS = 20_000;
 export const MAX_CLIPS_PER_SONG = 4;
+// Choruses come first but leave at least one clip for a detected hype moment.
+const MAX_PRESETS = MAX_CLIPS_PER_SONG - 1;
 // Starts a little before the chorus, so the first word is in the clip.
 const LEAD_MS = 500;
 const REPEAT_MS = 45_000;
@@ -33,5 +35,5 @@ export function presetMoments(lines: { time: number; text: string }[]): Moment[]
 		if (last && startMs <= last.endMs) last.endMs = Math.min(last.startMs + MAX_CLIP_MS, Math.max(last.endMs, endMs));
 		else moments.push({ startMs, endMs, kind: "preset" });
 	}
-	return moments.slice(0, MAX_CLIPS_PER_SONG);
+	return moments.slice(0, MAX_PRESETS);
 }

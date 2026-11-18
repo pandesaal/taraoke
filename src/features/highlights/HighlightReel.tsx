@@ -1,23 +1,45 @@
 // Plays highlight clips one after another, with a Download button (Premium).
 import { useState } from "react";
 import { useLocation } from "react-router";
-import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Loader2 } from "lucide-react";
+import { exportFiltered, FILTERS, saveBlob, type Filter } from "./filters";
 import type { HighlightClip } from "../../../shared/highlights";
 import { useAccount } from "../account/useAccount";
 import { PremiumPopup } from "../lobby/ui";
 import { premiumPath } from "./premiumPath";
 
-export function DownloadClip({ clip, className = "" }: { clip: HighlightClip; className?: string }) {
+export function DownloadClip({ clip, filter, className = "" }: { clip: HighlightClip; filter: Filter; className?: string }) {
 	const { account } = useAccount();
 	const { pathname } = useLocation();
 	const [paywall, setPaywall] = useState(false);
-	const style = `flex cursor-pointer items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/20 ${className}`;
-	if (account?.premium)
+	const [progress, setProgress] = useState<number | null>(null);
+	const style = `flex cursor-pointer items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/20 disabled:cursor-wait ${className}`;
+	if (account?.premium && filter.id === "original")
 		return (
 			<a href={clip.downloadUrl} download className={style}>
 				<Download size={14} /> Download
 			</a>
 		);
+	if (account?.premium) {
+		const run = async () => {
+			setProgress(0);
+			try {
+				// From the download link, so the server's Premium check applies to filtered clips too.
+				const blob = await exportFiltered(clip.downloadUrl, filter, clip.endMs - clip.startMs, setProgress);
+				saveBlob(blob, `tara-oke-highlight-${filter.id}.webm`);
+			} catch (err) {
+				alert(err instanceof Error ? err.message : String(err));
+			} finally {
+				setProgress(null);
+			}
+		};
+		return (
+			<button type="button" onClick={() => void run()} disabled={progress !== null} className={style}>
+				{progress === null ? <Download size={14} /> : <Loader2 size={14} className="animate-spin" />}
+				{progress === null ? `Download (${filter.label})` : `Applying ${filter.label}… ${Math.round(progress * 100)}%`}
+			</button>
+		);
+	}
 	return (
 		<>
 			<button type="button" onClick={() => setPaywall(true)} className={style}>
@@ -48,6 +70,7 @@ export function HighlightReel({
 	className?: string;
 }) {
 	const [index, setIndex] = useState(0);
+	const [filter, setFilter] = useState<Filter>(FILTERS[0]);
 	const clip = clips[Math.min(index, clips.length - 1)];
 	if (!clip) return null;
 	const at = clips.indexOf(clip);
@@ -62,6 +85,7 @@ export function HighlightReel({
 				controls
 				playsInline
 				onEnded={() => (at < clips.length - 1 ? step(1) : onFinished?.())}
+				style={{ filter: filter.css }}
 				className="aspect-video w-full rounded-2xl bg-black object-cover"
 			/>
 			<div className="flex items-center gap-2 text-sm">
@@ -69,12 +93,26 @@ export function HighlightReel({
 					<ChevronLeft size={18} />
 				</button>
 				<span className="flex-1 truncate text-white/70">
-					{at + 1} / {clips.length} · {clip.songTitle}
+					{at + 1} / {clips.length} · {clip.songTitle} · {clip.kind === "hype" ? "🔥 Hype moment" : "Chorus"}
 				</span>
 				<button type="button" onClick={() => step(1)} disabled={at === clips.length - 1} aria-label="Next clip" className="cursor-pointer rounded-full p-1 disabled:opacity-30">
 					<ChevronRight size={18} />
 				</button>
-				<DownloadClip clip={clip} />
+				<DownloadClip clip={clip} filter={filter} />
+			</div>
+			<div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter">
+				{FILTERS.map((option) => (
+					<button
+						key={option.id}
+						type="button"
+						onClick={() => setFilter(option)}
+						aria-pressed={filter.id === option.id}
+						className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition ${
+							filter.id === option.id ? "bg-magenta" : "bg-white/10 hover:bg-white/20"
+						}`}>
+						{option.label}
+					</button>
+				))}
 			</div>
 		</div>
 	);

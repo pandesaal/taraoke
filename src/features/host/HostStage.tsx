@@ -9,6 +9,7 @@ import type { HighlightClip } from "../../../shared/highlights";
 import { trackUpload, usePendingUploads } from "../highlights/uploads";
 import { presetMoments } from "../highlights/moments";
 import { useMomentRecorder } from "../highlights/useMomentRecorder";
+import { useHypeDetector } from "../highlights/useHypeDetector";
 import { keyShift, type PlaybackStatus, type QueueItem, type RoomState, type SingerUpdate } from "../../../shared/events";
 import { primaryButton } from "../../components/styles";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
@@ -571,6 +572,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		[partyClips, item.id, attemptNow],
 	);
 	const uploading = usePendingUploads(item.id);
+	const getLiveSingers = useCallback(() => [...live.current.values()], []);
 	const [reelDone, setReelDone] = useState(false);
 	const hasReel = songClips.length > 0 || uploading > 0;
 
@@ -580,7 +582,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		const timer = window.setTimeout(() => socket.emit("queue:skip"), hasReel ? AFTER_REEL_MS : RESULTS_MS);
 		return () => window.clearTimeout(timer);
 	}, [status, socket, hasReel, reelDone]);
-	const { countdown: photoCountdown, recording: recordingClip } = useMomentRecorder({
+	const { countdown: photoCountdown, recording: recordingClip, triggerHype } = useMomentRecorder({
 		stream: camera,
 		moments,
 		getTimeMs,
@@ -588,6 +590,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		attempt: room.playback?.attempt ?? 0,
 		onClip: saveClip,
 	});
+	useHypeDetector({ enabled: camera !== null && status === "playing", getSingers: getLiveSingers, onHype: triggerHype });
 
 	return (
 		<>
@@ -866,7 +869,7 @@ function SongResults({
 							</div>
 						</div>
 					)}
-					{clips.length > 0 && <HighlightReel clips={clips} onFinished={onReelDone} className="max-h-[40vh]" />}
+					{clips.length > 0 && <HighlightReel clips={clips} onFinished={onReelDone} />}
 					{uploading > 0 && (
 						<p className="flex items-center gap-2 text-white/80">
 							<Camera size={18} className="text-sunny" /> Saving {uploading} {uploading === 1 ? "highlight" : "highlights"}…
