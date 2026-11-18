@@ -1,6 +1,6 @@
 // Guess the Song on a Pocket Mic: the buzzer, then the phone listens for the lyrics.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Disc3, Lock, Mic } from "lucide-react";
+import { Disc3, Lock, Mic, Volume2 } from "lucide-react";
 import type { RoomState } from "../../../shared/events";
 import { QUIZ_POINTS, type QuizState } from "../../../shared/quiz";
 import { SongCover } from "../../components/SongCover";
@@ -10,6 +10,8 @@ import { PlayerIcon } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
 import { QuizScores } from "./QuizStage";
 import { canListen, listen } from "./speech";
+import { useClip } from "./useClip";
+import { usePhoneSinger } from "../phone/usePhoneSinger";
 
 // Stop listening if the buzz isn't ours by now (someone else was first).
 const BUZZ_WAIT_MS = 1500;
@@ -107,6 +109,9 @@ function useSecondsLeft(until: number | null) {
 export function PhoneQuiz({ room, quiz, meId }: { room: RoomState; quiz: QuizState; meId: string }) {
 	const answer = useAnswer(quiz, meId);
 	const seconds = useSecondsLeft(answer.until);
+	// Online, each phone plays the clip itself.
+	const { deviceVolume } = usePhoneSinger();
+	const clip = useClip(quiz, room.audio.volume * deviceVolume);
 	const player = (id: string | null | undefined) => room.players.find((p) => p.id === id);
 	const lockedOut = quiz.lockedOut.includes(meId);
 	const myLast = quiz.lastAnswer?.playerId === meId ? quiz.lastAnswer : null;
@@ -114,6 +119,7 @@ export function PhoneQuiz({ room, quiz, meId }: { room: RoomState; quiz: QuizSta
 
 	return (
 		<div className="flex min-h-full flex-col gap-6 p-6 text-center">
+			{room.online && clip.audio}
 			<div className="flex items-center justify-between text-sm">
 				<span className="flex items-center gap-2 font-semibold tracking-[0.2em] text-orange uppercase">
 					<Disc3 size={16} /> Guess the Song
@@ -222,6 +228,11 @@ export function PhoneQuiz({ room, quiz, meId }: { room: RoomState; quiz: QuizSta
 				)}
 			</div>
 
+			{room.online && clip.blocked && (
+				<button type="button" onClick={clip.unblock} className={`${primaryButton} self-center`}>
+					<Volume2 size={18} /> Tap to hear the clip
+				</button>
+			)}
 			{quiz.phase !== "done" && (
 				<p className="text-white/70">
 					Your points: <span className="font-display text-2xl text-brand">{quiz.scores[meId] ?? 0}</span>

@@ -1,14 +1,14 @@
 // Guess the Song on the Host Display: plays the clips and shows the round, buzzes, reveals and scores.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Crown, Disc3, Eye, Lock, Mic, Play, X } from "lucide-react";
 import type { Player, RoomState } from "../../../shared/events";
 import { QUIZ_POINTS, QUIZ_ROUNDS, type QuizState } from "../../../shared/quiz";
 import { SongCover } from "../../components/SongCover";
 import { primaryButton, secondaryButton } from "../../components/styles";
 import { serverNow } from "../../lib/serverClock";
-import { fileUrl } from "../../songs/library";
 import { Modal, PlayerIcon } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
+import { useClip } from "./useClip";
 
 const TICK_MS = 100;
 
@@ -66,58 +66,6 @@ export function QuizStartModal({ onStarted, onClose }: { onStarted: () => void; 
 			</button>
 		</Modal>
 	);
-}
-
-/** Plays the instrumental clip when the server says, and stops it when it's over or someone buzzes. */
-function useClip(quiz: QuizState, volume: number) {
-	const audioRef = useRef<HTMLAudioElement>(null);
-	const [blocked, setBlocked] = useState(false);
-	const { songId, startMs, lengthMs, at } = quiz.clip;
-	const playing = quiz.phase === "clip";
-
-	useEffect(() => {
-		if (audioRef.current) audioRef.current.volume = volume;
-	}, [volume]);
-
-	useEffect(() => {
-		const audio = audioRef.current;
-		if (!audio) return;
-		audio.pause();
-		if (!playing) return;
-		const endIn = at + lengthMs - serverNow();
-		if (endIn <= 0) return;
-		// Seeks ahead during the lead-in, so the clip starts on time.
-		const seek = () => (audio.currentTime = startMs / 1000);
-		if (audio.readyState >= 1) seek();
-		else audio.addEventListener("loadedmetadata", seek, { once: true });
-		const begin = () => {
-			// Joined late (a reload): pick up where the clip is now.
-			audio.currentTime = (startMs + Math.max(0, serverNow() - at)) / 1000;
-			audio.play().then(
-				() => setBlocked(false),
-				(err) => err instanceof DOMException && err.name === "NotAllowedError" && setBlocked(true),
-			);
-		};
-		const timers = [window.setTimeout(begin, Math.max(0, at - serverNow())), window.setTimeout(() => audio.pause(), endIn)];
-		return () => {
-			for (const timer of timers) window.clearTimeout(timer);
-			audio.removeEventListener("loadedmetadata", seek);
-			audio.pause();
-		};
-	}, [songId, startMs, lengthMs, at, playing]);
-
-	const unblock = () => {
-		const audio = audioRef.current;
-		if (!audio) return;
-		setBlocked(false);
-		const elapsed = serverNow() - at;
-		if (playing && elapsed >= 0 && elapsed < lengthMs) {
-			audio.currentTime = (startMs + elapsed) / 1000;
-			void audio.play();
-		}
-	};
-
-	return { audio: <audio ref={audioRef} src={fileUrl(songId, "bgm")} preload="auto" />, blocked, unblock };
 }
 
 export function QuizStage({ room, quiz }: { room: RoomState; quiz: QuizState }) {
