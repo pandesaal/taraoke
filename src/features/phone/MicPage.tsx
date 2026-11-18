@@ -1,7 +1,19 @@
 // The Pocket Mic's main tab: mic switch, score, and the optional second screen.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Eye, EyeOff, Film, Headphones, Loader2, Pause, Play, Save, SkipForward, TriangleAlert, Volume2 } from "lucide-react";
+import {
+	Eye,
+	EyeOff,
+	Film,
+	Headphones,
+	Loader2,
+	Pause,
+	Play,
+	Save,
+	SkipForward,
+	TriangleAlert,
+	Volume2,
+} from "lucide-react";
 import { primaryButton, secondaryButton } from "../../components/styles";
 import { useAccount } from "../account/useAccount";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
@@ -20,14 +32,27 @@ import { ReactionLayer } from "../reactions/ReactionLayer";
 import { teamScore } from "../../../shared/standings";
 import { TeamMeter } from "../scores/Standings";
 
-const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10] ?? "th"}`;
+const ordinal = (n: number) =>
+	`${n}${["th", "st", "nd", "rd"][n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10] ?? "th"}`;
 import { useFollowVideo } from "./useFollowVideo";
 import { usePhoneSinger, type OtherSinger } from "./usePhoneSinger";
 
 export function MicPage() {
 	const { room, me, socket } = useLobby();
 	const singer = usePhoneSinger();
-	const { item, playback, song, micOn, toggleMic, micStatus, score, showScreen, setShowScreen, showVideo, setShowVideo } = singer;
+	const {
+		item,
+		playback,
+		song,
+		micOn,
+		toggleMic,
+		micStatus,
+		score,
+		showScreen,
+		setShowScreen,
+		showVideo,
+		setShowVideo,
+	} = singer;
 	const { online, audioBlocked, unlockAudio, deviceVolume, setDeviceVolume } = singer;
 	if (!room) return null;
 
@@ -63,12 +88,15 @@ export function MicPage() {
 					{!micOn && <p className="text-sm text-white/60">Turn your mic on below to sing along.</p>}
 					{online && (
 						<p className="flex items-center gap-2 text-sm text-white/60">
-							<Headphones size={16} /> Online party: the song plays on your phone. Headphones help your mic hear only you.
+							<Headphones size={16} /> Online party: the song plays on your phone. Headphones
+							help your mic hear only you.
 						</p>
 					)}
 					<div className="mt-2 w-full max-w-sm text-left">
 						<WhosSinging room={room} canToggle={(player) => player.id === me?.id} />
-						<p className="mt-2 text-sm text-white/50">Tap your name to sing this one or sit it out.</p>
+						<p className="mt-2 text-sm text-white/50">
+							Tap your name to sing this one or sit it out.
+						</p>
 					</div>
 				</div>
 			) : playback?.status === "finished" ? (
@@ -82,7 +110,7 @@ export function MicPage() {
 				</div>
 			)}
 
-			<div className="sticky bottom-0 flex flex-col gap-3 bg-ink-900/95 px-4 pt-3 pb-9 backdrop-blur">
+			<div className="sticky bottom-0 flex flex-col gap-3 bg-ink-900 px-4 pt-3 pb-6">
 				{audioBlocked && (
 					<button type="button" onClick={unlockAudio} className={`${primaryButton} w-full`}>
 						<Volume2 size={18} /> Tap to hear the song
@@ -102,7 +130,9 @@ export function MicPage() {
 				<div className="flex items-center justify-between gap-3">
 					<div className="flex w-24 flex-col">
 						<span className="text-xs text-white/60">Your score</span>
-						<span className="font-display text-3xl text-brand tabular-nums">{onStage && micOn ? score : "–"}</span>
+						<span className="font-display text-3xl text-brand tabular-nums">
+							{onStage && micOn ? score : "-"}
+						</span>
 					</div>
 					<MicButton on={micOn} onToggle={toggleMic} />
 					<div className="flex w-24 justify-end">
@@ -112,7 +142,11 @@ export function MicPage() {
 								onClick={() => command(playing ? "pause" : "play")}
 								aria-label={playing ? "Pause" : "Play"}
 								className="flex size-11 cursor-pointer items-center justify-center rounded-full border border-white/25 text-white/85 transition hover:border-white hover:text-white">
-								{playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+								{playing ? (
+									<Pause size={18} fill="currentColor" />
+								) : (
+									<Play size={18} fill="currentColor" />
+								)}
 							</button>
 						)}
 					</div>
@@ -122,12 +156,20 @@ export function MicPage() {
 					<div className="flex items-center justify-center gap-6 text-sm text-white/70">
 						<label className="flex items-center gap-2">
 							{showScreen ? <Eye size={16} /> : <EyeOff size={16} />} Screen
-							<Toggle label="Show the lyrics and notes on this phone" checked={showScreen} onChange={setShowScreen} />
+							<Toggle
+								label="Show the lyrics and notes on this phone"
+								checked={showScreen}
+								onChange={setShowScreen}
+							/>
 						</label>
 						{showScreen && (
 							<label className="flex items-center gap-2">
 								<Film size={16} /> Video
-								<Toggle label="Show the video on this phone" checked={showVideo} onChange={setShowVideo} />
+								<Toggle
+									label="Show the video on this phone"
+									checked={showVideo}
+									onChange={setShowVideo}
+								/>
 							</label>
 						)}
 					</div>
@@ -155,10 +197,14 @@ function SongFinished() {
 			{mine?.sang ? (
 				<p className="flex flex-col items-center">
 					<span className="text-white/60">Your score</span>
-					<span className="font-display text-7xl leading-none text-brand tabular-nums">{mine.score}</span>
+					<span className="font-display text-7xl leading-none text-brand tabular-nums">
+						{mine.score}
+					</span>
 					{room.versus && place !== -1 && ranked.length > 1 && (
 						<span className="mt-2 text-lg">
-							{place === 0 ? "You won this one!" : `You placed ${ordinal(place + 1)} of ${ranked.length}`}
+							{place === 0
+								? "You won this one!"
+								: `You placed ${ordinal(place + 1)} of ${ranked.length}`}
 						</span>
 					)}
 				</p>
@@ -174,7 +220,9 @@ function SongFinished() {
 				{next ? "Next song" : "Done"}
 				<SkipForward size={16} fill="currentColor" />
 			</button>
-			<p className="text-sm text-white/50">{next ? `Up next: ${next.title}` : "Add more songs from Discover."}</p>
+			<p className="text-sm text-white/50">
+				{next ? `Up next: ${next.title}` : "Add more songs from Discover."}
+			</p>
 		</div>
 	);
 }
@@ -234,10 +282,17 @@ function SecondScreen({ showVideo }: { showVideo: boolean }) {
 					</div>
 				)}
 				<div className="absolute inset-x-0 bottom-2 [&_p:first-child]:text-2xl [&_p:last-child]:text-base">
-					<LyricsDisplay lines={lines} currentLine={currentLine} currentRef={lyricRef} showNext={showNext} />
+					<LyricsDisplay
+						lines={lines}
+						currentLine={currentLine}
+						currentRef={lyricRef}
+						showNext={showNext}
+					/>
 				</div>
 				{playback?.status === "paused" && (
-					<span className="absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-ink/80 px-3 py-1 text-sm">Paused</span>
+					<span className="absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-ink/80 px-3 py-1 text-sm">
+						Paused
+					</span>
 				)}
 				<ReactionLayer room={room} size="small" />
 			</div>
@@ -271,7 +326,9 @@ function Scoreboard({ singers, versus }: { singers: OtherSinger[]; versus: boole
 						return (
 							<li key={s.playerId} className="flex items-center gap-2">
 								<PlayerIcon player={who} size={22} />
-								<span className={`flex-1 truncate ${s.micOn ? "" : "text-white/40"}`}>{who.name}</span>
+								<span className={`flex-1 truncate ${s.micOn ? "" : "text-white/40"}`}>
+									{who.name}
+								</span>
 								<span className="font-mono tabular-nums">{s.score}</span>
 							</li>
 						);

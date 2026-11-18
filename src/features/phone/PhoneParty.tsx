@@ -1,6 +1,6 @@
 // A Pocket Mic during a party: Discover, Mic (center) and Queue tabs.
 import { useState } from "react";
-import { Link, Navigate, NavLink, Outlet } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useMatch } from "react-router";
 import { Camera, ListMusic, Mic, MicOff, Search, Share, SlidersVertical, WifiOff } from "lucide-react";
 import logo from "../../assets/logo.png";
 import { Splash } from "../../components/Splash";
@@ -21,6 +21,7 @@ import { PhoneQuiz } from "../quiz/PhoneQuiz";
 export function PhoneParty() {
 	const { status, room, me, leave } = useLobby();
 	const [leaving, setLeaving] = useState(false);
+	const onMicTab = useMatch({ path: "/party", end: true }) !== null;
 
 	if (status === "resuming") return <Splash />;
 	// Not in a party (left, removed, or it ended): back to choosing how to play.
@@ -29,7 +30,7 @@ export function PhoneParty() {
 
 	return (
 		<PhoneSingerProvider>
-			<div className="flex h-svh flex-col">
+			<div className="flex h-dvh flex-col overflow-hidden">
 				<header className="flex items-center gap-3 bg-white px-4 py-2 text-ink">
 					<Link to="/party" aria-label="Tara-oke: back to the mic">
 						<img src={logo} alt="" className="size-8 rounded-lg" />
@@ -37,11 +38,25 @@ export function PhoneParty() {
 					<div className="min-w-0 flex-1">
 						<p className="truncate font-semibold">{room.name}</p>
 						<p className="text-xs text-ink/60">
-							Singing as <span style={{ color: me.color }} className="font-bold [text-shadow:0_0_1px_rgb(0_0_0/0.5)]">{me.name}</span> · PIN {room.pin}
+							Singing as{" "}
+							<span
+								style={{ color: me.color }}
+								className="font-bold [text-shadow:0_0_1px_rgb(0_0_0/0.5)]">
+								{me.name}
+							</span>{" "}
+							· PIN {room.pin}
 						</p>
 					</div>
-					<ProfileButton to="/party/profile" size={26} className="rounded-full p-1 text-orange hover:bg-orange/10" />
-					<Link to="/party/audio" aria-label="Audio settings" title="Audio settings" className="rounded-full p-2 text-orange hover:bg-orange/10">
+					<ProfileButton
+						to="/party/profile"
+						size={26}
+						className="rounded-full p-1 text-orange hover:bg-orange/10"
+					/>
+					<Link
+						to="/party/audio"
+						aria-label="Audio settings"
+						title="Audio settings"
+						className="rounded-full p-2 text-orange hover:bg-orange/10">
 						<SlidersVertical size={20} />
 					</Link>
 					<button
@@ -56,7 +71,9 @@ export function PhoneParty() {
 						<WifiOff size={14} /> Reconnecting…
 					</p>
 				)}
-				<div className="min-h-0 flex-1 overflow-y-auto">
+				{/* Room for the Stage button; the mic panel makes its own. */}
+				<div
+					className={`relative z-0 min-h-0 flex-1 overflow-y-auto overscroll-contain ${room.quiz || onMicTab ? "" : "pb-6"}`}>
 					{room.quiz ? <PhoneQuiz room={room} quiz={room.quiz} meId={me.id} /> : <Outlet />}
 				</div>
 				{!room.quiz && <TabBar />}
@@ -64,7 +81,9 @@ export function PhoneParty() {
 			{leaving && (
 				<ConfirmModal
 					title="Leave the party?"
-					message={<>You'll stop singing in "{room.name}". You can scan the QR code again to rejoin.</>}
+					message={
+						<>You'll stop singing in "{room.name}". You can scan the QR code again to rejoin.</>
+					}
 					confirmLabel="Leave"
 					onConfirm={leave}
 					onClose={() => setLeaving(false)}
@@ -78,16 +97,18 @@ function TabBar() {
 	const tab = ({ isActive }: { isActive: boolean }) =>
 		`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs font-medium ${isActive ? "text-magenta" : "text-ink"}`;
 	return (
-		<nav aria-label="Party" className="relative z-10 flex items-end bg-white pb-[env(safe-area-inset-bottom)]">
+		<nav
+			aria-label="Party"
+			className="relative z-1000000 flex items-end bg-white pb-[env(safe-area-inset-bottom)]">
 			<NavLink to="/party/discover" className={tab}>
 				<Search size={26} strokeWidth={2.5} className="text-orange" />
-				Discover
+				Songbook
 			</NavLink>
 			<NavLink to="/party" end className={({ isActive }) => `${tab({ isActive })} -mt-6`}>
 				<span className="flex size-14 items-center justify-center rounded-full bg-brand text-white shadow-lg shadow-pink/30">
 					<Mic size={28} strokeWidth={2.5} />
 				</span>
-				Mic
+				Stage
 			</NavLink>
 			<NavLink to="/party/queue" className={tab}>
 				<ListMusic size={26} strokeWidth={2.5} className="text-orange" />
@@ -159,7 +180,11 @@ export function PhoneQueue() {
 
 	return (
 		<main className="flex min-h-full flex-col gap-6 pb-6">
-			{room.current ? <NowSinging room={room} /> : <p className="px-4 pt-6 text-white/60">Nothing is playing yet.</p>}
+			{room.current ? (
+				<NowSinging room={room} />
+			) : (
+				<p className="px-4 pt-6 text-white/60">Nothing is playing yet.</p>
+			)}
 			<div className="flex flex-col gap-4 px-4">
 				{room.clipCount > 0 && (
 					<Link to="../highlights" relative="path" className={`${secondaryButton} self-start`}>
@@ -184,7 +209,15 @@ export function PhoneQueue() {
 }
 
 /** Big round mic switch, like the "ON" button in the designs. */
-export function MicButton({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled?: boolean }) {
+export function MicButton({
+	on,
+	onToggle,
+	disabled,
+}: {
+	on: boolean;
+	onToggle: () => void;
+	disabled?: boolean;
+}) {
 	return (
 		<button
 			type="button"
