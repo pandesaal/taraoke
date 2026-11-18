@@ -164,6 +164,19 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		micOnRef.current = micOn;
 	}, [micOn]);
 
+	// Guess the Song listens with speech recognition, which needs the mic to itself.
+	const quizOn = Boolean(room?.quiz);
+	const pausedForQuiz = useRef(false);
+	useEffect(() => {
+		if (quizOn) {
+			stopMic();
+			pausedForQuiz.current = true;
+		} else if (pausedForQuiz.current) {
+			pausedForQuiz.current = false;
+			if (micWanted) void startMic();
+		}
+	}, [quizOn, micWanted, startMic, stopMic]);
+
 	// Online, the song comes out of this phone; otherwise out of the host's speakers.
 	const online = room?.online === true;
 	const { audioRef, deviceVolume, setDeviceVolume, blocked: audioBlocked, unlock: unlockAudio } = usePhoneAudio({

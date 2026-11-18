@@ -16,6 +16,7 @@ import { AudioSettingsPanel } from "../audio/AudioSettings";
 import { ProfileButton } from "../account/ProfileButton";
 import { PhoneSingerProvider } from "./PhoneSingerProvider";
 import { usePhoneSinger } from "./usePhoneSinger";
+import { PhoneQuiz } from "../quiz/PhoneQuiz";
 
 export function PhoneParty() {
 	const { status, room, me, leave } = useLobby();
@@ -56,9 +57,9 @@ export function PhoneParty() {
 					</p>
 				)}
 				<div className="min-h-0 flex-1 overflow-y-auto">
-					<Outlet />
+					{room.quiz ? <PhoneQuiz room={room} quiz={room.quiz} meId={me.id} /> : <Outlet />}
 				</div>
-				<TabBar />
+				{!room.quiz && <TabBar />}
 			</div>
 			{leaving && (
 				<ConfirmModal

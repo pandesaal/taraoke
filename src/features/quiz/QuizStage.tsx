@@ -162,7 +162,7 @@ export function QuizStage({ room, quiz }: { room: RoomState; quiz: QuizState }) 
 				{quiz.phase === "done" && (
 					<div className="flex w-full max-w-lg flex-col gap-6">
 						<h2 className="text-5xl">Final scores</h2>
-						<Scores room={room} quiz={quiz} large />
+						<QuizScores room={room} quiz={quiz} large />
 						<button type="button" onClick={stop} className={`${primaryButton} self-center`}>
 							Back to karaoke
 						</button>
@@ -177,7 +177,7 @@ export function QuizStage({ room, quiz }: { room: RoomState; quiz: QuizState }) 
 
 			{quiz.phase !== "done" && (
 				<footer className="px-6 pb-6">
-					<Scores room={room} quiz={quiz} />
+					<QuizScores room={room} quiz={quiz} />
 				</footer>
 			)}
 		</div>
@@ -274,7 +274,7 @@ function RevealView({
 }
 
 /** Quiz points, highest first; players locked out of this song are dimmed. */
-function Scores({ room, quiz, large = false }: { room: RoomState; quiz: QuizState; large?: boolean }) {
+export function QuizScores({ room, quiz, large = false }: { room: RoomState; quiz: QuizState; large?: boolean }) {
 	const rows = room.players
 		.filter((p) => p.role === "singer" && (p.connected || p.id in quiz.scores))
 		.map((p) => ({ player: p, points: quiz.scores[p.id] ?? 0 }))
