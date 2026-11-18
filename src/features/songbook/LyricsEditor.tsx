@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, Loader2, Play, RefreshCw, Save } from "lucide-react";
 import { formatLrcTime } from "../../../shared/lrc";
-import type { LyricsSource } from "../../../shared/songs";
+import { LANGUAGE_NAMES, SONG_LANGUAGES, type SongLanguage } from "../../../shared/language";
+import type { SongUpdate } from "../../../shared/songs";
 import type { LyricsChanges } from "../extraction/matchLyrics";
 import { panel, primaryButton, secondaryButton } from "../../components/styles";
 import type { StoredSong } from "../../songs/library";
@@ -55,7 +56,7 @@ export function LyricsEditor({
 	song: StoredSong;
 	/** What matching to the singing changed, if it did. */
 	changes?: LyricsChanges;
-	onSave: (lrc: string, lyricsSource?: LyricsSource) => void;
+	onSave: (update: SongUpdate) => void;
 	onPlay: (lrc: string) => void;
 }) {
 	const [lrc, setLrc] = useState(song.lrc);
@@ -132,7 +133,22 @@ export function LyricsEditor({
 	return (
 		<section ref={sectionRef} className={`${panel} flex scroll-mt-6 flex-col gap-4 p-6 md:p-8`}>
 			<div>
-				<h2 className="text-3xl">Review lyrics</h2>
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<h2 className="text-3xl">Review lyrics</h2>
+					<label className="flex items-center gap-2 text-sm text-white/60">
+						Language
+						<select
+							value={song.language ?? "en"}
+							onChange={(event) => onSave({ language: event.target.value as SongLanguage })}
+							className="cursor-pointer rounded-full bg-ink-900 px-3 py-1.5 text-white ring-2 ring-transparent outline-none focus:ring-magenta">
+							{SONG_LANGUAGES.map((language) => (
+								<option key={language} value={language}>
+									{LANGUAGE_NAMES[language]}
+								</option>
+							))}
+						</select>
+					</label>
+				</div>
 				<p className="mt-2 max-w-3xl text-white/60">
 					{source === "lrclib"
 						? "Lyrics are from LRCLIB, timed for the studio track and aligned line by line to your video. Check that the timing lines up."
@@ -158,7 +174,7 @@ export function LyricsEditor({
 				</button>
 				<button
 					type="button"
-					onClick={() => onSave(lrc, source)}
+					onClick={() => onSave({ lrc, lyricsSource: source })}
 					disabled={!changed}
 					className={secondaryButton}>
 					<Save size={18} />

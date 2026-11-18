@@ -1,5 +1,6 @@
 // Mongoose model for a song's details (see SongRecord).
 import mongoose from "mongoose";
+import { guessLanguage, SONG_LANGUAGES } from "../shared/language.ts";
 import { LYRICS_SOURCES, SONG_FILE_KINDS, type SongRecord } from "../shared/songs.ts";
 
 const noteSchema = new mongoose.Schema(
@@ -21,6 +22,7 @@ const songSchema = new mongoose.Schema<SongRecord>(
 		notes: { type: [noteSchema], default: undefined },
 		notesVersion: Number,
 		lyricsSource: { type: String, enum: LYRICS_SOURCES },
+		language: { type: String, enum: SONG_LANGUAGES },
 		cover: { type: String, enum: ["itunes", "none"] },
 		videoType: { type: String, default: "" },
 		videoName: { type: String, default: "" },
@@ -32,6 +34,8 @@ const songSchema = new mongoose.Schema<SongRecord>(
 		toJSON: {
 			transform: (_doc, ret: Record<string, unknown>) => {
 				delete ret._id;
+				// Songs from before languages were added.
+				ret.language ??= guessLanguage(String(ret.lrc ?? ""));
 				return ret;
 			},
 		},

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { LyricsSource } from "../../../shared/songs";
+import { guessLanguage } from "../../../shared/language";
+import type { SongUpdate } from "../../../shared/songs";
 import { Link, useBlocker } from "react-router";
 import { BookOpen, Check, FileVideo, Loader2, Upload } from "lucide-react";
 import { panel, primaryButton, secondaryButton, textField } from "../../components/styles";
@@ -106,7 +107,7 @@ export function UploadPage() {
 			const { bgm, vocals, lyricsChanges: changes, ...result } = await runPipeline(file, { ...info, lyrics: pastedLyrics }, updateStep);
 			updateStep({ step: "save", status: "active", progress: 0 });
 			const saved = await addSong(
-				{ id: crypto.randomUUID(), ...info, createdAt: Date.now(), ...result, notesVersion: NOTES_VERSION },
+				{ id: crypto.randomUUID(), ...info, createdAt: Date.now(), ...result, language: guessLanguage(result.lrc), notesVersion: NOTES_VERSION },
 				{ video: file, bgm, vocals },
 				(progress) => updateStep({ step: "save", status: "active", progress }),
 			);
@@ -125,11 +126,11 @@ export function UploadPage() {
 		}
 	};
 
-	const saveLyrics = async (song: StoredSong, lrc: string, lyricsSource?: LyricsSource) => {
+	const saveSong = async (song: StoredSong, update: SongUpdate) => {
 		try {
-			setAdded(await updateSong(song.id, { lrc, lyricsSource }));
+			setAdded(await updateSong(song.id, update));
 		} catch (err) {
-			alert(`Couldn't save the lyrics: ${err instanceof Error ? err.message : err}`);
+			alert(`Couldn't save: ${err instanceof Error ? err.message : err}`);
 		}
 	};
 
@@ -231,7 +232,7 @@ export function UploadPage() {
 						key={added.id}
 						song={added}
 						changes={lyricsChanges}
-						onSave={(lrc, source) => void saveLyrics(added, lrc, source)}
+						onSave={(update) => void saveSong(added, update)}
 						onPlay={(lrc) => void play(added, lrc)}
 					/>
 				</>

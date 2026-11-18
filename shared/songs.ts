@@ -1,4 +1,5 @@
 // Songs in the songbook, as the server's /api/songs routes send and take them.
+import type { SongLanguage } from "./language.ts";
 
 export const SONG_FILE_KINDS = ["video", "bgm", "vocals"] as const;
 /** video: the uploaded file (a music video, or just audio such as an MP3). bgm: backing track. vocals: isolated vocals. */
@@ -29,6 +30,8 @@ export interface SongRecord {
 	notesVersion?: number;
 	/** Missing on songs saved before lyrics lookup was added (those were transcribed). */
 	lyricsSource?: LyricsSource;
+	/** Guessed from the lyrics on upload (and for older songs, when read); changeable locally. */
+	language?: SongLanguage;
 	/** MIME type and name of the uploaded file, to tell audio-only uploads from videos. */
 	videoType: string;
 	videoName: string;
@@ -39,4 +42,4 @@ export interface SongRecord {
 }
 
 /** Fields that can be changed after a song is added. */
-export type SongUpdate = Partial<Pick<SongRecord, "title" | "artist" | "lrc" | "lyricsSource" | "notes" | "notesVersion">>;
+export type SongUpdate = Partial<Pick<SongRecord, "title" | "artist" | "lrc" | "lyricsSource" | "language" | "notes" | "notesVersion">>;
