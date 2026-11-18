@@ -2,6 +2,7 @@
 // follow the recording: lines that aren't sung are dropped, repeated sections are
 // added again, and each line starts when its words do.
 import { formatLrcTime, type TimedWord } from "../../../shared/lrc";
+import { normalizeWord, wordSimilarity, wordsOf } from "../../../shared/words";
 
 /** What matching changed, to show the reviewer. */
 export interface LyricsChanges {
@@ -39,31 +40,10 @@ const MIN_SECONDS_PER_WORD = 0.2;
 const BREAK_SECONDS = 4;
 const LINE_HOLD_SECONDS = 1;
 
-const normalize = (text: string) =>
-	text
-		.normalize("NFD")
-		.toLowerCase()
-		.replace(/[^\p{L}\p{N}]+/gu, "");
-
-const tokens = (line: string) => line.split(/\s+/).map(normalize).filter(Boolean);
-
-function similarity(a: string, b: string) {
-	if (a === b) return 1;
-	// Short words have to match exactly.
-	if (a.length <= 2 || b.length <= 2) return 0;
-	const row = Array.from({ length: b.length + 1 }, (_, j) => j);
-	for (let i = 1; i <= a.length; i++) {
-		let diagonal = row[0];
-		row[0] = i;
-		for (let j = 1; j <= b.length; j++) {
-			const above = row[j];
-			row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1));
-			diagonal = above;
-		}
-	}
-	const score = 1 - row[b.length] / Math.max(a.length, b.length);
+const similarity = (a: string, b: string) => {
+	const score = wordSimilarity(a, b);
 	return score >= SAME_WORD ? score : 0;
-}
+};
 
 interface Window {
 	line: number;
@@ -115,8 +95,8 @@ const orderScore = (previous: number, next: number) => {
 
 /** Lyric lines (text only) matched to sung words. Null when they don't fit well enough. */
 export function matchLyrics(lyricLines: string[], words: TimedWord[]): MatchedLyrics | null {
-	const lines = lyricLines.map((text) => ({ text: text.trim(), tokens: tokens(text) })).filter((l) => l.tokens.length);
-	const sung = words.map((w) => normalize(w.text));
+	const lines = lyricLines.map((text) => ({ text: text.trim(), tokens: wordsOf(text) })).filter((l) => l.tokens.length);
+	const sung = words.map((w) => normalizeWord(w.text));
 	const times = words.map((w) => w.start);
 	if (!lines.length || !sung.length) return null;
 

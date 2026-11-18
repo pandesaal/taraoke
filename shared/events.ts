@@ -1,4 +1,5 @@
 // Types shared by the React client (src/) and the lobby server (server/).
+import type { QuizState } from "./quiz.ts";
 import type { PartySummary } from "./standings.ts";
 
 export type Role = "host" | "singer";
@@ -124,6 +125,8 @@ export interface RoomState {
 	clipCount: number;
 	/** Finished songs, most recent last. */
 	results: SongResult[];
+	/** Guess the Song, while it's on. The karaoke queue waits meanwhile. */
+	quiz: QuizState | null;
 }
 
 /** What a device needs to rejoin its room after a refresh or a dropped connection. */
@@ -214,4 +217,13 @@ export interface ClientToServerEvents {
 	/** No rate limit: spamming is part of the fun. */
 	"reaction:send": (emoji: Reaction) => void;
 	"singer:final": (result: { queueItemId: string; score: number; sang: boolean }) => void;
+
+	/** Host only: starts Guess the Song with 5, 10 or 15 rounds. */
+	"quiz:start": (options: { rounds: number }, ack: (result: { ok: true } | { ok: false; error: string }) => void) => void;
+	/** Host only: ends it and goes back to karaoke. */
+	"quiz:stop": () => void;
+	/** Singers: the first buzz gets to answer. */
+	"quiz:buzz": () => void;
+	/** What the buzzing player sang or said, as their phone transcribed it. */
+	"quiz:answer": (text: string) => void;
 }

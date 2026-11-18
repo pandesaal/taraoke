@@ -18,6 +18,8 @@ import {
 import type { Account } from "../shared/accounts.ts";
 import { recordScore } from "./history.ts";
 import { partySummary } from "../shared/standings.ts";
+import { QUIZ_ROUNDS } from "../shared/quiz.ts";
+import { pickQuizSongs, QuizGame } from "./quiz.ts";
 
 type LobbyServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type LobbySocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -38,6 +40,7 @@ interface Room {
 	sockets: Map<string, string>;
 	/** Player id → timer that removes them once their grace period ends. */
 	leaving: Map<string, NodeJS.Timeout>;
+	quiz?: QuizGame;
 }
 
 const rooms = new Map<string, Room>();
@@ -194,6 +197,7 @@ export function attachLobby(io: LobbyServer) {
 		io.to(room.state.pin).emit("room:closed", reason, partySummary(room.state));
 		io.in(room.state.pin).socketsLeave(room.state.pin);
 		for (const timer of room.leaving.values()) clearTimeout(timer);
+		room.quiz?.stop();
 		rooms.delete(room.state.pin);
 		notify({ type: "closed", pin: room.state.pin, hostAccountId: hostOf(room)?.account?.id ?? null });
 	};
@@ -293,6 +297,7 @@ export function attachLobby(io: LobbyServer) {
 					highlights: false,
 					clipCount: 0,
 					results: [],
+					quiz: null,
 				},
 				tokens: new Map(),
 				sockets: new Map(),
@@ -372,8 +377,8 @@ export function attachLobby(io: LobbyServer) {
 				cover: song.cover === true,
 				addedBy: player.id,
 			});
-			// Nothing on stage yet: this song goes straight up.
-			if (!room.state.current) advance(room);
+			// Nothing on stage yet: this song goes straight up (after the quiz, if one's on).
+			if (!room.state.current && !room.quiz) advance(room);
 			broadcast(room);
 		});
 
@@ -394,7 +399,7 @@ export function attachLobby(io: LobbyServer) {
 		});
 
 		socket.on("queue:skip", () => {
-			if (!room) return;
+			if (!room || room.quiz) return;
 			advance(room);
 			broadcast(room);
 		});
@@ -496,6 +501,55 @@ export function attachLobby(io: LobbyServer) {
 			});
 			if (player.account && result.sang) saveScore(room, player.account.id, songResult, player.id);
 			broadcast(room);
+		});
+
+		socket.on("quiz:start", async (options, ack) => {
+			const reply = typeof ack === "function" ? ack : () => {};
+			if (!room || !isHost()) return reply({ ok: false, error: "Only the host can start Guess the Song." });
+			if (room.quiz) return reply({ ok: false, error: "Guess the Song is already on." });
+			const target = room;
+			const singers = () => target.state.players.filter((p) => p.role === "singer" && p.connected).map((p) => p.id);
+			if (!singers().length) return reply({ ok: false, error: "Someone needs to join to play." });
+			const rounds = QUIZ_ROUNDS.includes(options?.rounds as never) ? options.rounds : QUIZ_ROUNDS[0];
+			const songs = await pickQuizSongs(rounds).catch(() => []);
+			if (!songs.length) return reply({ ok: false, error: "There are no songs with lyrics to play with." });
+			// Another start got in while the songs were picked.
+			if (target.quiz || rooms.get(target.state.pin) !== target) return reply({ ok: false, error: "Guess the Song is already on." });
+			// The song on stage waits.
+			const host = hostSocket();
+			if (host && target.state.playback?.status === "playing") io.to(host).emit("playback:command", "pause");
+			const game = new QuizGame(songs, singers, () => {
+				target.state.quiz = game.state;
+				broadcast(target);
+			});
+			target.quiz = game;
+			target.state.quiz = game.state;
+			broadcast(target);
+			reply({ ok: true });
+		});
+
+		socket.on("quiz:stop", () => {
+			if (!room?.quiz || !isHost()) return;
+			room.quiz.stop();
+			room.quiz = undefined;
+			room.state.quiz = null;
+			// Songs queued during the quiz.
+			if (!room.state.current) advance(room);
+			broadcast(room);
+		});
+
+		socket.on("quiz:buzz", () => {
+			if (room?.quiz && player && room.quiz.buzz(player.id)) {
+				room.state.quiz = room.quiz.state;
+				broadcast(room);
+			}
+		});
+
+		socket.on("quiz:answer", (text) => {
+			if (room?.quiz && player && room.quiz.answer(player.id, String(text ?? ""))) {
+				room.state.quiz = room.quiz.state;
+				broadcast(room);
+			}
 		});
 
 		socket.on("disconnect", () => {
