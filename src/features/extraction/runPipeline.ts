@@ -5,6 +5,7 @@ import { encodeMp3, extractAudio } from "./extractAudio";
 import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
 import { WHISPER_SAMPLE_RATE, type StereoAudio } from "./types";
 import { matchLyrics, pastedLines, type LyricsChanges } from "./matchLyrics";
+import { parseLrcLines } from "../../../shared/words";
 import { transcribeLyrics } from "./transcribeLyrics";
 import { extractNotesInWorker, separateInWorker } from "./workerClient";
 
@@ -144,15 +145,24 @@ export async function runPipeline(
 		}
 
 		// A music video may skip or repeat lines; then the lyrics follow what's sung.
-		const lines = best.lrc.split("\n").map((line) => line.replace(/^(\[[^\]]*\])+/, "").trim());
-		const matched = matchLyrics(lines, heard.words);
-		const { dropped, repeated } = matched?.changes ?? { dropped: [], repeated: [] };
-		if (matched && (dropped.length > 0 || repeated.length > 0)) {
+		// The unshifted lyrics: the aligned ones can lose lines the vocals didn't fit.
+		const timed = parseLrcLines(best.found.lrc);
+		const matched = matchLyrics(
+			timed.map((line) => line.text),
+			heard.words,
+			timed.map((line) => line.time),
+		);
+		if (!matched) {
+			done("transcribe", "Lyrics timed to the vocals only");
+			return { lrc: best.lrc, lyricsSource: "lrclib" };
+		}
+		const { dropped, repeated } = matched.changes;
+		if (dropped.length > 0 || repeated.length > 0) {
 			done("transcribe", `Matched to the singing: ${count(dropped.length, "line")} left out, ${count(repeated.length, "repeat")} added`);
 			return { lrc: matched.lrc, lyricsSource: "lrclib", lyricsChanges: matched.changes };
 		}
 		done("transcribe", "Lyrics already match the singing");
-		return { lrc: best.lrc, lyricsSource: "lrclib" };
+		return { lrc: matched.lrc, lyricsSource: "lrclib" };
 	})();
 
 	const notes = (async () => {

@@ -111,14 +111,21 @@ interface WhisperSegment {
 	tokens?: WhisperToken[];
 }
 
-// Non-speech tags like "[Music]" or "(upbeat music)", and music notes.
-const NON_LYRIC = /^[[(].*[\])]$|♪/;
+// Music notes, which whisper puts around sung lines.
+const NOTES = /[♪♫♬]/g;
+const MAX_TAG_WORDS = 4;
 
 function toWords(segments: WhisperSegment[]): TimedWord[] {
 	const words: TimedWord[] = [];
+	// Words left in a non-speech tag like "[Music]" or "(phone ringing)"; capped in case it never closes.
+	let tagLeft = 0;
 	for (const segment of segments) {
-		const text = segment.text.trim();
-		if (!text || NON_LYRIC.test(text)) continue;
+		const text = segment.text.replace(NOTES, "").trim();
+		if (!text) continue;
+		if (tagLeft > 0 || /^[[(]/.test(text)) {
+			tagLeft = /[\])]$/.test(text) ? 0 : (tagLeft || MAX_TAG_WORDS) - 1;
+			continue;
+		}
 		// Special tokens such as [_BEG_] or [_TT_150] have no timing of their own.
 		const firstToken = segment.tokens?.find((t) => !t.text.startsWith("[_") && t.t_dtw >= 0);
 		const start = firstToken ? firstToken.t_dtw / 100 : segment.offsets.from / 1000;
@@ -175,7 +182,9 @@ export function transcribe(wav: Buffer): Promise<{ lrc: string; words: TimedWord
 					"--max-len",
 					"1", // one word per segment
 					"--split-on-word",
-					"--suppress-nst", // don't output non-speech tags like [Music]
+					// No --suppress-nst: without ♪ whisper skips whole sung stretches.
+					"--max-context",
+					"0", // one misheard window doesn't derail the next
 					"--output-json-full",
 					"--output-file",
 					output,
