@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ClipboardPaste, Loader2, Play, RefreshCw, Save } from "lucide-react";
+import { ChevronDown, ClipboardPaste, Loader2, Play, RefreshCw, Save } from "lucide-react";
 import { formatLrcTime } from "../../../shared/lrc";
 import { LANGUAGE_NAMES, SONG_LANGUAGES, type SongLanguage } from "../../../shared/language";
 import type { SongUpdate } from "../../../shared/songs";
@@ -138,13 +138,14 @@ export function LyricsEditor({
 						<select
 							value={song.language ?? "en"}
 							onChange={(event) => onSave({ language: event.target.value as SongLanguage })}
-							className="cursor-pointer rounded-full bg-ink-900 px-3 py-1.5 text-white ring-2 ring-transparent outline-none focus:ring-magenta">
+							className="cursor-pointer appearance-none rounded-full bg-ink-900 py-1.5 pr-9 pl-4 text-white ring-2 ring-transparent outline-none focus:ring-magenta">
 							{SONG_LANGUAGES.map((language) => (
 								<option key={language} value={language}>
 									{LANGUAGE_NAMES[language]}
 								</option>
 							))}
 						</select>
+						<ChevronDown size={16} className="pointer-events-none -ml-9 text-white/70" />
 					</label>
 				</div>
 				<p className="mt-2 max-w-3xl text-white/60">

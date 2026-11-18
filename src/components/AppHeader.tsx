@@ -6,7 +6,6 @@ import { ProfileButton } from "../features/account/ProfileButton";
 
 const LINKS = [
 	{ href: "/solo", label: "Songbook", icon: BookOpen },
-	// { href: "/solo/upload", label: "Add a song", icon: ListPlus },
 	{ href: "/solo/pitch", label: "Pitch check", icon: AudioLines },
 ];
 
@@ -65,7 +64,7 @@ export function AppHeader({ className = "" }: { className?: string }) {
 			className={`relative z-30 bg-white text-ink shadow-lg shadow-black/20 ${className}`}>
 			<div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
 				<Link
-					to="/discover"
+					to="/"
 					aria-label="Tara-oke: choose how to play"
 					className="flex items-center gap-3">
 					<img src={logo} alt="" className="size-10 rounded-xl" />

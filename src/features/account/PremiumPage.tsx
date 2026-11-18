@@ -8,7 +8,7 @@ import { primaryButton, secondaryButton } from "../../components/styles";
 import { useAccount } from "./useAccount";
 
 // Shown, never charged.
-const PRICE = "₱149 / month";
+const PRICE = "₱149";
 
 const ROWS: { feature: string; free: string | boolean; premium: string | boolean }[] = [
 	{ feature: "Party size", free: `Up to ${FREE_GUESTS} guests`, premium: `Up to ${PREMIUM_GUESTS} guests` },
@@ -20,8 +20,10 @@ const ROWS: { feature: string; free: string | boolean; premium: string | boolean
 ];
 
 function Cell({ value }: { value: string | boolean }) {
-	if (value === true) return <Check size={18} strokeWidth={3} className="mx-auto text-sunny" aria-label="Included" />;
-	if (value === false) return <Minus size={18} className="mx-auto text-white/30" aria-label="Not included" />;
+	if (value === true)
+		return <Check size={18} strokeWidth={3} className="mx-auto text-sunny" aria-label="Included" />;
+	if (value === false)
+		return <Minus size={18} className="mx-auto text-white/30" aria-label="Not included" />;
 	return <span>{value}</span>;
 }
 
@@ -44,8 +46,10 @@ export function PremiumPage() {
 				<span className="flex size-16 items-center justify-center rounded-full bg-brand shadow-lg shadow-pink/30">
 					<Crown size={32} />
 				</span>
-				<h1 className="text-5xl">Tara-oke Premium</h1>
-				<p className="text-white/70">Bigger parties, more groups, and your highlights to keep.</p>
+				<div className="flex flex-col items-center">
+					<h1 className="text-5xl">Tara-oke Premium</h1>
+					<p className="text-white/70">Bigger parties, more groups, and your highlights to keep.</p>
+				</div>
 			</div>
 
 			<table className="w-full overflow-hidden rounded-2xl bg-ink-700 text-sm sm:text-base">
@@ -86,15 +90,26 @@ export function PremiumPage() {
 					<p className="flex items-center gap-2 text-lg">
 						<Crown size={20} className="text-sunny" /> You're Premium. Enjoy the bigger parties!
 					</p>
-					<button type="button" onClick={() => void change(false)} disabled={busy} className={secondaryButton}>
+					<button
+						type="button"
+						onClick={() => void change(false)}
+						disabled={busy}
+						className={secondaryButton}>
 						Cancel Premium (demo)
 					</button>
 				</div>
 			) : (
 				<div className="flex flex-col items-center gap-2">
-					<p className="font-display text-3xl">{PRICE}</p>
-					<button type="button" onClick={() => void change(true)} disabled={busy} className={`${primaryButton} px-8 py-3 text-lg`}>
-						{busy ? <Loader2 size={18} className="animate-spin" /> : <Crown size={18} />} Go Premium
+					<p className="font-display text-3xl">
+						{PRICE} <span className="font-sans text-xs">/ month</span>
+					</p>
+					<button
+						type="button"
+						onClick={() => void change(true)}
+						disabled={busy}
+						className={`${primaryButton} px-8 py-3 text-lg`}>
+						{busy ? <Loader2 size={18} className="animate-spin" /> : <Crown size={18} />} Go
+						Premium
 					</button>
 					<p className="text-xs text-white/50">Demo only: nothing is charged.</p>
 				</div>

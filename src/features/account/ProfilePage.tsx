@@ -61,12 +61,12 @@ export function ProfilePage() {
 					</h1>
 					<p className="text-white/60">
 						@{account.username} ·{" "}
-						<Link to="../friends" relative="path" className="hover:underline">
+						<Link to="../friends" relative="path" className="whitespace-nowrap hover:underline">
 							{friends ?? "…"} {friends === 1 ? "friend" : "friends"}
 						</Link>
 					</p>
 				</div>
-				<div className="flex items-center gap-3">
+				<div className="flex flex-wrap items-center gap-2 max-md:w-full sm:gap-3">
 					{!account.premium && (
 						<Link to="../premium" relative="path" className={`${secondaryButton} px-4 py-1.5 text-sm`}>
 							<Crown size={14} /> Premium
