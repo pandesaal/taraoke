@@ -8,6 +8,7 @@ import { KaraokeStage } from "../stage/KaraokeStage";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
 import { LyricsEditor } from "../songbook/LyricsEditor";
 import { useSongPlayer } from "../songbook/useSongPlayer";
+import type { LyricsChanges } from "./matchLyrics";
 import { PIPELINE_STEPS, runPipeline, type StepId, type StepUpdate } from "./runPipeline";
 
 // The pipeline's steps, then uploading the result to the songbook.
@@ -73,6 +74,7 @@ export function UploadPage() {
 	const [error, setError] = useState<string | null>(null);
 	/** The song just added, to review the lyrics of. */
 	const [added, setAdded] = useState<StoredSong | null>(null);
+	const [lyricsChanges, setLyricsChanges] = useState<LyricsChanges>();
 	const { playing, play, stop } = useSongPlayer(setAdded);
 
 	// Warn before leaving while a song is processing: closing or reloading the tab...
@@ -101,7 +103,7 @@ export function UploadPage() {
 		setAdded(null);
 		try {
 			const info = { title: title.trim() || file.name.replace(/\.[^.]+$/, ""), artist: artist.trim() };
-			const { bgm, vocals, ...result } = await runPipeline(file, { ...info, lyrics: pastedLyrics }, updateStep);
+			const { bgm, vocals, lyricsChanges: changes, ...result } = await runPipeline(file, { ...info, lyrics: pastedLyrics }, updateStep);
 			updateStep({ step: "save", status: "active", progress: 0 });
 			const saved = await addSong(
 				{ id: crypto.randomUUID(), ...info, createdAt: Date.now(), ...result, notesVersion: NOTES_VERSION },
@@ -111,6 +113,7 @@ export function UploadPage() {
 			// Done: the step list has served its purpose, so swap it for the "added" banner.
 			setSteps({});
 			setAdded(saved);
+			setLyricsChanges(changes);
 			setFile(null);
 			setTitle("");
 			setArtist("");
@@ -227,6 +230,7 @@ export function UploadPage() {
 					<LyricsEditor
 						key={added.id}
 						song={added}
+						changes={lyricsChanges}
 						onSave={(lrc, source) => void saveLyrics(added, lrc, source)}
 						onPlay={(lrc) => void play(added, lrc)}
 					/>

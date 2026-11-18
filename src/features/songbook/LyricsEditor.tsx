@@ -1,17 +1,60 @@
 import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, Loader2, Play, RefreshCw, Save } from "lucide-react";
+import { formatLrcTime } from "../../../shared/lrc";
 import type { LyricsSource } from "../../../shared/songs";
+import type { LyricsChanges } from "../extraction/matchLyrics";
 import { panel, primaryButton, secondaryButton } from "../../components/styles";
 import type { StoredSong } from "../../songs/library";
 import { resyncLyrics, timePastedLyrics } from "../extraction/savedSongs";
+
+/** Lines left out and sung again when the lyrics were matched to the singing. */
+function ChangesPanel({ changes, onFind }: { changes: LyricsChanges; onFind: (line: string) => void }) {
+	if (!changes.dropped.length && !changes.repeated.length) return null;
+	return (
+		<div className="grid gap-4 rounded-2xl bg-ink-900/60 p-4 text-sm sm:grid-cols-2">
+			<div>
+				<h3 className="font-semibold text-white/80">Left out, not sung in this video ({changes.dropped.length})</h3>
+				<ul className="mt-2 flex flex-col gap-1 text-white/45">
+					{changes.dropped.map((text, i) => (
+						<li key={i} className="line-through">
+							{text}
+						</li>
+					))}
+				</ul>
+			</div>
+			<div>
+				<h3 className="font-semibold text-white/80">Sung again ({changes.repeated.length})</h3>
+				<ul className="mt-2 flex flex-col gap-1">
+					{changes.repeated.map(({ time, text }, i) => {
+						const line = `[${formatLrcTime(time)}]${text}`;
+						return (
+							<li key={i}>
+								<button
+									type="button"
+									onClick={() => onFind(line)}
+									title="Find in the lyrics"
+									className="cursor-pointer text-left text-orange hover:underline">
+									<span className="font-mono text-white/45 tabular-nums">{formatLrcTime(time)}</span> {text}
+								</button>
+							</li>
+						);
+					})}
+				</ul>
+			</div>
+		</div>
+	);
+}
 
 /** Shows a song's LRC lyrics to fix up, play along with, and save. */
 export function LyricsEditor({
 	song,
 	onSave,
 	onPlay,
+	changes: initialChanges,
 }: {
 	song: StoredSong;
+	/** What matching to the singing changed, if it did. */
+	changes?: LyricsChanges;
 	onSave: (lrc: string, lyricsSource?: LyricsSource) => void;
 	onPlay: (lrc: string) => void;
 }) {
@@ -22,6 +65,8 @@ export function LyricsEditor({
 	const [pasting, setPasting] = useState(false);
 	const [pasted, setPasted] = useState("");
 	const [timing, setTiming] = useState(false);
+	const [changes, setChanges] = useState(initialChanges);
+	const textRef = useRef<HTMLTextAreaElement>(null);
 	const changed = lrc !== song.lrc || source !== song.lyricsSource;
 	const sectionRef = useRef<HTMLElement>(null);
 
@@ -39,6 +84,7 @@ export function LyricsEditor({
 			if (aligned) {
 				setLrc(aligned);
 				setSource("lrclib");
+				setChanges(undefined);
 				setResyncMessage("Re-synced. Check the timing with Play, then save.");
 			} else {
 				setResyncMessage("This song isn't on LRCLIB, so it can't be re-synced.");
@@ -57,8 +103,9 @@ export function LyricsEditor({
 		try {
 			const timed = await timePastedLyrics(song, pasted);
 			if (timed) {
-				setLrc(timed);
+				setLrc(timed.lrc);
 				setSource("pasted");
+				setChanges(timed.changes);
 				setPasting(false);
 				setResyncMessage("Timed to the singing. Check it with Play, then save.");
 			} else {
@@ -69,6 +116,17 @@ export function LyricsEditor({
 		} finally {
 			setTiming(false);
 		}
+	};
+
+	// Selects a line in the lyrics box.
+	const find = (line: string) => {
+		const text = textRef.current;
+		const at = lrc.indexOf(line);
+		if (!text || at < 0) return;
+		text.focus();
+		text.setSelectionRange(at, at + line.length);
+		// Scrolls the selection into view.
+		text.scrollTop = (lrc.slice(0, at).split("\n").length - 3) * parseFloat(getComputedStyle(text).lineHeight);
 	};
 
 	return (
@@ -85,7 +143,9 @@ export function LyricsEditor({
 					clears the screen.
 				</p>
 			</div>
+			{changes && <ChangesPanel changes={changes} onFind={find} />}
 			<textarea
+				ref={textRef}
 				value={lrc}
 				onChange={(event) => setLrc(event.target.value)}
 				spellCheck={false}

@@ -2,7 +2,7 @@
 import { fetchFile, updateSong, type StoredSong } from "../../songs/library";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
 import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
-import { matchLyrics, pastedLines } from "./matchLyrics";
+import { matchLyrics, pastedLines, type MatchedLyrics } from "./matchLyrics";
 import { transcribeLyrics } from "./transcribeLyrics";
 import { WHISPER_SAMPLE_RATE } from "./types";
 import { extractNotesInWorker } from "./workerClient";
@@ -36,10 +36,10 @@ export async function resyncLyrics(song: StoredSong): Promise<string | null> {
 }
 
 /** Times pasted lyrics to the song's vocals (transcribed on the server). Null when they don't match. */
-export async function timePastedLyrics(song: StoredSong, text: string): Promise<string | null> {
+export async function timePastedLyrics(song: StoredSong, text: string): Promise<MatchedLyrics | null> {
 	const lines = pastedLines(text);
 	if (!lines.length) return null;
 	const { mono } = await decodeVocals(song, WHISPER_SAMPLE_RATE);
 	const { words } = await transcribeLyrics(mono, WHISPER_SAMPLE_RATE);
-	return matchLyrics(lines, words)?.lrc ?? null;
+	return matchLyrics(lines, words);
 }

@@ -3,12 +3,17 @@
 // added again, and each line starts when its words do.
 import { formatLrcTime, type TimedWord } from "../../../shared/lrc";
 
+/** What matching changed, to show the reviewer. */
+export interface LyricsChanges {
+	/** Lyric lines that weren't found in the singing. */
+	dropped: string[];
+	/** Lines sung again after their first time, with when (seconds). */
+	repeated: { time: number; text: string }[];
+}
+
 export interface MatchedLyrics {
 	lrc: string;
-	/** Lyric lines that weren't found in the singing. */
-	dropped: number;
-	/** Extra times lines were sung beyond once each. */
-	repeated: number;
+	changes: LyricsChanges;
 	/** Fraction of the sung words that belong to a matched line. */
 	coverage: number;
 }
@@ -164,10 +169,17 @@ export function matchLyrics(lyricLines: string[], words: TimedWord[]): MatchedLy
 		const next = matched[i + 1];
 		if (!next || words[next.start].start - end > BREAK_SECONDS) lrc.push(`[${formatLrcTime(end + LINE_HOLD_SECONDS)}]`);
 	});
+	const seen = new Set<number>();
+	const repeated = matched.flatMap((window) => {
+		if (!seen.has(window.line)) {
+			seen.add(window.line);
+			return [];
+		}
+		return [{ time: words[window.start].start, text: lines[window.line].text }];
+	});
 	return {
 		lrc: lrc.join("\n") + "\n",
-		dropped: lines.length - used.size,
-		repeated: matched.length - used.size,
+		changes: { dropped: lines.filter((_, i) => !used.has(i)).map((l) => l.text), repeated },
 		coverage,
 	};
 }

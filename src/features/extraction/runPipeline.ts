@@ -4,7 +4,7 @@ import type { Note } from "../scoring/referenceNotes";
 import { encodeMp3, extractAudio } from "./extractAudio";
 import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
 import { WHISPER_SAMPLE_RATE, type StereoAudio } from "./types";
-import { matchLyrics, pastedLines } from "./matchLyrics";
+import { matchLyrics, pastedLines, type LyricsChanges } from "./matchLyrics";
 import { transcribeLyrics } from "./transcribeLyrics";
 import { extractNotesInWorker, separateInWorker } from "./workerClient";
 
@@ -38,6 +38,8 @@ export interface PipelineResult {
 	/** Lyrics in LRC format. Review before use, especially transcribed ones. */
 	lrc: string;
 	lyricsSource: LyricsSource;
+	/** Lines left out or sung again when the lyrics were matched to the singing. */
+	lyricsChanges?: LyricsChanges;
 }
 
 export interface SongInfo {
@@ -112,7 +114,7 @@ export async function runPipeline(
 	const vocalsMono = toMono(stems.vocals);
 
 	// Lyrics, notes and MP3 encoding run in parallel.
-	const lyrics = (async (): Promise<Pick<PipelineResult, "lrc" | "lyricsSource">> => {
+	const lyrics = (async (): Promise<Pick<PipelineResult, "lrc" | "lyricsSource" | "lyricsChanges">> => {
 		// The version of the lyrics whose timing fits the vocals best.
 		const best = bestAlignedLyrics(await lookup, vocalsMono, stems.vocals.sampleRate);
 
@@ -129,8 +131,8 @@ export async function runPipeline(
 		if (pastedText.length) {
 			const timed = matchLyrics(pastedText, heard.words);
 			if (timed) {
-				done("transcribe", `Pasted lyrics timed, ${count(timed.dropped, "line")} not heard`);
-				return { lrc: timed.lrc, lyricsSource: "pasted" };
+				done("transcribe", `Pasted lyrics timed, ${count(timed.changes.dropped.length, "line")} not heard`);
+				return { lrc: timed.lrc, lyricsSource: "pasted", lyricsChanges: timed.changes };
 			}
 			// Keeps the upload; the lyrics can be pasted again in the editor.
 			done("transcribe", "Pasted lyrics didn't match the singing, so these are transcribed");
@@ -144,9 +146,10 @@ export async function runPipeline(
 		// A music video may skip or repeat lines; then the lyrics follow what's sung.
 		const lines = best.lrc.split("\n").map((line) => line.replace(/^(\[[^\]]*\])+/, "").trim());
 		const matched = matchLyrics(lines, heard.words);
-		if (matched && (matched.dropped > 0 || matched.repeated > 0)) {
-			done("transcribe", `Matched to the singing: ${count(matched.dropped, "line")} left out, ${count(matched.repeated, "repeat")} added`);
-			return { lrc: matched.lrc, lyricsSource: "lrclib" };
+		const { dropped, repeated } = matched?.changes ?? { dropped: [], repeated: [] };
+		if (matched && (dropped.length > 0 || repeated.length > 0)) {
+			done("transcribe", `Matched to the singing: ${count(dropped.length, "line")} left out, ${count(repeated.length, "repeat")} added`);
+			return { lrc: matched.lrc, lyricsSource: "lrclib", lyricsChanges: matched.changes };
 		}
 		done("transcribe", "Lyrics already match the singing");
 		return { lrc: best.lrc, lyricsSource: "lrclib" };
@@ -168,6 +171,6 @@ export async function runPipeline(
 		return { bgm, vocals };
 	})();
 
-	const [{ lrc, lyricsSource }, { bgm, vocals }, notesResult] = await Promise.all([lyrics, encode, notes]);
-	return { bgm, vocals, notes: notesResult, lrc, lyricsSource };
+	const [lyricsResult, { bgm, vocals }, notesResult] = await Promise.all([lyrics, encode, notes]);
+	return { bgm, vocals, notes: notesResult, ...lyricsResult };
 }
