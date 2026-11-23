@@ -6,7 +6,7 @@ import { CLIP_DAYS, PARTY_SESSION_HEADER, type HighlightClip } from "../shared/h
 import type { Session } from "../shared/events.ts";
 import { currentUser, signValue } from "./accounts.ts";
 import { announceClip, sessionParty } from "./lobby.ts";
-import { parseRange } from "./songs.ts";
+import { parseRange } from "./fileCache.ts";
 import { getObject, putObject, requireStorage } from "./storage.ts";
 
 const MAX_CLIP_SIZE = "40mb";

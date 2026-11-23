@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, MicOff, Pause, Play } from "lucide-react";
 import type { Song } from "../../songs/song";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
+import { SongBackground } from "./SongBackground";
 import { setLyricProgress } from "../lyrics/lyricWipe";
-import { findCurrentLine, useLyrics } from "../lyrics/useLyrics";
+import { findCurrentLine, LYRIC_LEAD_MS, useLyrics } from "../lyrics/useLyrics";
 import { usePitch } from "../pitch/usePitch";
 import { SILENCE_THRESHOLD, type PitchListener } from "../pitch/pitchDetector";
 import { frequencyToMidi, midiToFrequency } from "../pitch/notes";
@@ -77,6 +78,8 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	const lines = useLyrics(song.lrc, song.notes);
 	const clock = useSongClock();
 	const { getTimeMs, playing, sync } = clock;
+	// From the backing track, for the background clips.
+	const [songMs, setSongMs] = useState<number | null>(null);
 
 	const notes = useMemo(() => notesForLyrics(song.notes ?? [], lines), [song.notes, lines]);
 	// Silence before the music, so the countdown fits before the first line.
@@ -128,7 +131,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 
 	// Only start once the music and video are loaded, so they start in sync.
 	useEffect(() => {
-		const media = [bgmRef.current, song.videoLoops ? null : videoRef.current].filter(
+		const media = [bgmRef.current, videoRef.current].filter(
 			(element): element is HTMLMediaElement => element !== null,
 		);
 		const check = () => {
@@ -144,7 +147,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		return () => {
 			for (const element of media) for (const event of events) element.removeEventListener(event, check);
 		};
-	}, [song.bgmSrc, song.videoSrc, song.videoLoops]);
+	}, [song.bgmSrc, song.videoSrc]);
 
 	/** Song time being heard right now: the clock minus the speaker latency. */
 	const getHeardMs = useCallback(() => {
@@ -153,13 +156,12 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 	}, [getTimeMs, micLatency, latency]);
 
 	const endMs = useCallback(() => {
-		// A looping background has nothing to do with the song's length.
-		const media = song.bgmSrc ? bgmRef.current : song.videoSrc && !song.videoLoops ? videoRef.current : null;
+				const media = song.bgmSrc ? bgmRef.current : song.videoSrc ? videoRef.current : null;
 		if (media) return Number.isFinite(media.duration) ? media.duration * 1000 : Infinity;
 		const lastLyric = lines[lines.length - 1]?.time ?? 0;
 		const lastNote = notes[notes.length - 1]?.endMs ?? 0;
 		return Math.max(lastLyric, lastNote) + SILENT_SONG_TAIL_MS;
-	}, [song.bgmSrc, song.videoSrc, song.videoLoops, lines, notes]);
+	}, [song.bgmSrc, song.videoSrc, lines, notes]);
 
 	/** Moves the bar to `fraction`, or (with null) just hides the drag label. */
 	const showProgress = useCallback(
@@ -219,15 +221,15 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 			}
 			lastMs = timeMs;
 
-			const heardMs = getHeardMs();
-			const line = findCurrentLine(lines, heardMs);
+			const lyricMs = getHeardMs() + LYRIC_LEAD_MS;
+			const line = findCurrentLine(lines, lyricMs);
 			let shown = line;
 			let count: number | null = null;
 			let showNext = true;
 			if (line === -1 || !isSung(lines[line])) {
 				// An intro or break: show the next line only once it's nearly time to sing it.
 				const next = lines[line + 1];
-				const untilNextMs = next ? next.time - heardMs : Infinity;
+				const untilNextMs = next ? next.time - lyricMs : Infinity;
 				if (next && isSung(next) && untilNextMs <= COUNTDOWN_MS) {
 					shown = line + 1;
 					// Count down only when there's been room for all of it, not after short pauses.
@@ -240,12 +242,12 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 			setCurrentLine(shown);
 			setShowNextLine(showNext);
 			setCountdown(count);
-			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, heardMs));
+			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, lyricMs));
 			const songMs = endMs();
 			showProgress(drag.current ?? (Number.isFinite(songMs) ? Math.max(0, timeMs) / songMs : 0));
 
 			// The video follows the music, or the clock without a backing track.
-			const video = song.videoLoops ? null : videoRef.current;
+			const video = videoRef.current;
 			if (video && timeMs >= 0) {
 				if (video.paused && !video.ended) void video.play().catch(() => {});
 				if (!video.seeking && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
@@ -267,7 +269,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		};
 		tick();
 		return () => cancelAnimationFrame(frame);
-	}, [playing, getTimeMs, getHeardMs, sync, song.videoLoops, lines, notes, endMs, finish, leadInMs, scorer, showProgress]);
+	}, [playing, getTimeMs, getHeardMs, sync, lines, notes, endMs, finish, leadInMs, scorer, showProgress]);
 
 	const seekTo = (ms: number) => {
 		const songMs = endMs();
@@ -275,7 +277,7 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 		const target = Math.max(0, Math.min(ms, songMs - SEEK_END_GAP_MS));
 		const from = getTimeMs();
 		if (target > from) scorer.setSkipped((skips.current = addSkip(skips.current, from, target)));
-		for (const media of [bgmRef.current, song.videoLoops ? null : videoRef.current]) {
+		for (const media of [bgmRef.current, videoRef.current]) {
 			if (media) media.currentTime = target / 1000;
 		}
 		sync(target);
@@ -351,12 +353,21 @@ export function KaraokeStage({ song, onPitchFrame, onExit }: KaraokeStageProps) 
 
 	return (
 		<div className="fixed inset-0 z-40 overflow-hidden bg-ink-900">
-			{song.bgmSrc && <audio ref={bgmRef} src={song.bgmSrc} preload="auto" />}
+			{song.bgmSrc && (
+				<audio
+					ref={bgmRef}
+					src={song.bgmSrc}
+					preload="auto"
+					onLoadedMetadata={(event) => setSongMs(event.currentTarget.duration * 1000)}
+				/>
+			)}
+			{song.background && (
+				<SongBackground seed={song.id} coverSrc={song.coverSrc} songMs={songMs} getTimeMs={getTimeMs} playing={playing} />
+			)}
 			{song.videoSrc && (
 				<video
 					ref={videoRef}
 					src={song.videoSrc}
-					loop={song.videoLoops}
 					muted
 					playsInline
 					preload="auto"

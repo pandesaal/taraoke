@@ -13,6 +13,9 @@ export function useLyrics(lrc: string, notes?: Note[]): Line[] {
 	}, [lrc, notes]);
 }
 
+/** Lyrics show this much ahead of the music, so a line is up as its singing starts. */
+export const LYRIC_LEAD_MS = 250;
+
 /** Index of the line being sung at `timeMs`, or -1 before the first line. */
 export function findCurrentLine(lines: Line[], timeMs: number): number {
 	let low = 0;

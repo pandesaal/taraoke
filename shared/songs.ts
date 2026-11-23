@@ -2,7 +2,7 @@
 import type { SongLanguage } from "./language.ts";
 
 export const SONG_FILE_KINDS = ["video", "bgm", "vocals"] as const;
-/** video: the upload (video or audio). bgm: backing track. vocals: isolated vocals. */
+/** video: the upload's picture, muted (none for audio uploads). bgm: backing track. vocals: isolated vocals. */
 export type SongFileKind = (typeof SONG_FILE_KINDS)[number];
 /** The uploads plus the optional album cover. */
 export type StoredFileKind = SongFileKind | "cover";
@@ -37,12 +37,18 @@ export interface SongRecord {
 	videoName: string;
 	/** Album cover, found on iTunes or uploaded, served as the "cover" file. */
 	cover?: "itunes" | "uploaded" | "none";
-	/** Which files have finished uploading. A song is only listed once all of them have. */
+	/** Which files have finished uploading. A song is only listed once all of them have (no video for audio uploads). */
 	files: SongFileKind[];
 }
 
 /** Fields that can be changed after a song is added. */
 export type SongUpdate = Partial<Pick<SongRecord, "title" | "artist" | "lrc" | "lyricsSource" | "language" | "notes" | "notesVersion">>;
+
+/** Whether an upload is audio only (e.g. an MP3), so the song has no video of its own. */
+export function isAudioUpload(type: string, name: string) {
+	if (type) return type.startsWith("audio/");
+	return /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus)$/i.test(name);
+}
 
 export const hasCover = (song: Pick<SongRecord, "cover"> | undefined) =>
 	song?.cover === "itunes" || song?.cover === "uploaded";

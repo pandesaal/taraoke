@@ -64,6 +64,23 @@ export async function extractAudio(file: File, onProgress?: ProgressCallback): P
 	}
 }
 
+/** The video without its sound (the stage plays it muted). Same picture: the stream is copied, not re-encoded. */
+export async function muteVideo(file: File, onProgress?: ProgressCallback): Promise<Blob> {
+	const ffmpeg = await getFFmpeg();
+	const ext = /\.(\w+)$/.exec(file.name)?.[1]?.toLowerCase() ?? "mp4";
+	const output = `muted.${ext}`;
+	await ffmpeg.writeFile("source", await fetchFile(file));
+	try {
+		const fastStart = ["mp4", "m4v", "mov"].includes(ext) ? ["-movflags", "+faststart"] : [];
+		await run(["-i", "source", "-map", "0:v:0", "-c", "copy", "-an", ...fastStart, output], onProgress);
+		const data = (await ffmpeg.readFile(output)) as Uint8Array;
+		return new Blob([data.slice()], { type: file.type || "video/mp4" });
+	} finally {
+		await ffmpeg.deleteFile("source").catch(() => {});
+		await ffmpeg.deleteFile(output).catch(() => {});
+	}
+}
+
 /** Encodes stereo audio to an MP3 file. */
 export async function encodeMp3(audio: StereoAudio, onProgress?: ProgressCallback): Promise<Blob> {
 	const ffmpeg = await getFFmpeg();

@@ -40,11 +40,22 @@
 	--animate-lyric-in: lyric-in 200ms ease-out;
 	--animate-pop-in: pop-in 500ms cubic-bezier(0.2, 1.4, 0.4, 1);
 	--animate-float-up: float-up 3s ease-out forwards;
+	--animate-cover-pan: cover-pan 30s ease-in-out infinite alternate;
 
 	@keyframes lyric-in {
 		from {
 			opacity: 0;
 			transform: translateY(0.5rem);
+		}
+	}
+
+	/* The blurred cover behind songs with no video, drifting slowly. */
+	@keyframes cover-pan {
+		from {
+			transform: scale(1.25) translate(-4%, -3%);
+		}
+		to {
+			transform: scale(1.4) translate(4%, 3%);
 		}
 	}
 

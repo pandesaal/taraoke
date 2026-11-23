@@ -5,6 +5,7 @@ import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
 import { matchLyrics, pastedLines, type MatchedLyrics } from "./matchLyrics";
 import { transcribeLyrics } from "./transcribeLyrics";
 import { WHISPER_SAMPLE_RATE } from "./types";
+import { guessLanguage } from "../../../shared/language";
 import { extractNotesInWorker } from "./workerClient";
 
 const SAMPLE_RATE = 44100;
@@ -40,6 +41,6 @@ export async function timePastedLyrics(song: StoredSong, text: string): Promise<
 	const lines = pastedLines(text);
 	if (!lines.length) return null;
 	const { mono } = await decodeVocals(song, WHISPER_SAMPLE_RATE);
-	const { words } = await transcribeLyrics(mono, WHISPER_SAMPLE_RATE);
+	const { words } = await transcribeLyrics(mono, WHISPER_SAMPLE_RATE, guessLanguage(lines.join("\n")));
 	return matchLyrics(lines, words);
 }

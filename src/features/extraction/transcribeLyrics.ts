@@ -1,5 +1,6 @@
 // Transcribes the vocals on the server (whisper.cpp).
 import { SERVER_URL } from "../../lib/serverUrl";
+import type { SongLanguage } from "../../../shared/language";
 import type { TimedWord } from "../../../shared/lrc";
 
 /** Encodes mono samples as a 16-bit PCM WAV file. */
@@ -33,10 +34,13 @@ function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 export async function transcribeLyrics(
 	vocals: Float32Array,
 	sampleRate: number,
+	/** The song's language, when known; otherwise whisper guesses. */
+	language?: SongLanguage,
 ): Promise<{ lrc: string; words: TimedWord[] }> {
 	let response: Response;
 	try {
-		response = await fetch(`${SERVER_URL}/api/transcribe`, {
+		const query = language ? `?language=${language}` : "";
+		response = await fetch(`${SERVER_URL}/api/transcribe${query}`, {
 			method: "POST",
 			headers: { "Content-Type": "audio/wav" },
 			body: encodeWav(vocals, sampleRate),

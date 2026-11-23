@@ -25,3 +25,7 @@ dist-ssr
 
 # Local settings (see .env.example)
 .env
+
+# Background clips: synced to the bucket with npm run backgrounds, not kept in git.
+src/assets/backgrounds/*
+!src/assets/backgrounds/.gitkeep

@@ -9,7 +9,9 @@
 		"expose": "ngrok http 5173",
 		"build": "tsc -b && vite build",
 		"lint": "eslint .",
-		"preview": "vite preview"
+		"preview": "vite preview",
+		"backgrounds": "tsx scripts/sync-backgrounds.ts",
+		"mute-videos": "tsx scripts/mute-stored-videos.ts"
 	},
 	"dependencies": {
 		"@aws-sdk/client-s3": "^3.1171.0",

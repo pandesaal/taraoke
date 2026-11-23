@@ -18,7 +18,7 @@ import { primaryButton, secondaryButton } from "../../components/styles";
 import { useAccount } from "../account/useAccount";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
 import { setLyricProgress } from "../lyrics/lyricWipe";
-import { findCurrentLine } from "../lyrics/useLyrics";
+import { findCurrentLine, LYRIC_LEAD_MS } from "../lyrics/useLyrics";
 import { isSung, lineProgress } from "../scoring/lyricNotes";
 import { NoteLane } from "../scoring/NoteLane";
 import { PlayerIcon, Toggle } from "../lobby/ui";
@@ -234,24 +234,24 @@ function SecondScreen({ showVideo }: { showVideo: boolean }) {
 	const [currentLine, setCurrentLine] = useState(-1);
 	const [showNext, setShowNext] = useState(false);
 	const playing = playback?.status === "playing";
-	const videoRef = useFollowVideo(getTimeMs, playing, showVideo && !song?.videoLoops, playback?.rate);
+	const videoRef = useFollowVideo(getTimeMs, playing, showVideo, playback?.rate);
 
 	// Follow the host's clock for the lyrics.
 	useEffect(() => {
 		let frame = 0;
 		const tick = () => {
-			const heardMs = getHeardMs();
-			const line = findCurrentLine(lines, heardMs);
+			const lyricMs = getHeardMs() + LYRIC_LEAD_MS;
+			const line = findCurrentLine(lines, lyricMs);
 			let shown = line;
 			let next = true;
 			if (line === -1 || !isSung(lines[line])) {
 				const upcoming = lines[line + 1];
-				if (upcoming && isSung(upcoming) && upcoming.time - heardMs <= 3000) shown = line + 1;
+				if (upcoming && isSung(upcoming) && upcoming.time - lyricMs <= 3000) shown = line + 1;
 				else next = false;
 			}
 			setCurrentLine(shown);
 			setShowNext(next);
-			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, heardMs));
+			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, lyricMs));
 			frame = requestAnimationFrame(tick);
 		};
 		tick();
@@ -267,8 +267,6 @@ function SecondScreen({ showVideo }: { showVideo: boolean }) {
 					<video
 						ref={videoRef}
 						src={song.videoSrc}
-						loop={song.videoLoops}
-						autoPlay={song.videoLoops}
 						muted
 						playsInline
 						preload="auto"

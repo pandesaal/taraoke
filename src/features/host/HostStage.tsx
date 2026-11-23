@@ -17,8 +17,9 @@ import { ensureNotes } from "../extraction/savedSongs";
 import { getSong, toPlayableSong } from "../../songs/library";
 import type { Song } from "../../songs/song";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
+import { SongBackground } from "../stage/SongBackground";
 import { setLyricProgress } from "../lyrics/lyricWipe";
-import { findCurrentLine, useLyrics } from "../lyrics/useLyrics";
+import { findCurrentLine, LYRIC_LEAD_MS, useLyrics } from "../lyrics/useLyrics";
 import { midiToFrequency } from "../pitch/notes";
 import { applyBgmEffects, bgmNeedsUnlock, unlockBgm } from "../playback/bgmEffects";
 import { useSongClock } from "../playback/useSongClock";
@@ -196,6 +197,9 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	// Key, tuning and speed only change between songs (the server enforces it).
 	const shift = keyShift(room.audio);
 	const speed = useRef(room.audio.speed);
+	const getSpeed = useCallback(() => speed.current, []);
+	// From the backing track, for the background clips.
+	const [songMs, setSongMs] = useState<number | null>(null);
 	useEffect(() => {
 		speed.current = room.audio.speed;
 	}, [room.audio.speed]);
@@ -226,14 +230,14 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	const endMs = useCallback(() => {
 		const media = song.bgmSrc
 			? bgmRef.current
-			: song.videoSrc && !song.videoLoops
+			: song.videoSrc
 				? videoRef.current
 				: null;
 		if (media) return Number.isFinite(media.duration) ? media.duration * 1000 : Infinity;
 		const lastLyric = lines[lines.length - 1]?.time ?? 0;
 		const lastNote = notes[notes.length - 1]?.endMs ?? 0;
 		return Math.max(lastLyric, lastNote) + SILENT_SONG_TAIL_MS;
-	}, [song.bgmSrc, song.videoSrc, song.videoLoops, lines, notes]);
+	}, [song.bgmSrc, song.videoSrc, lines, notes]);
 
 	// Live singers, from their phones (see onSinger below).
 	const live = useRef(new Map<string, LiveSinger>());
@@ -269,7 +273,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 
 	// Ready once the music and video can play through.
 	useEffect(() => {
-		const media = [bgmRef.current, song.videoLoops ? null : videoRef.current].filter(
+		const media = [bgmRef.current, videoRef.current].filter(
 			(element): element is HTMLMediaElement => element !== null,
 		);
 		const check = () => {
@@ -286,7 +290,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 			for (const element of media)
 				for (const event of ["canplaythrough", "error"]) element.removeEventListener(event, check);
 		};
-	}, [song.bgmSrc, song.videoSrc, song.videoLoops]);
+	}, [song.bgmSrc, song.videoSrc]);
 
 	useEffect(() => {
 		const bgm = bgmRef.current;
@@ -454,7 +458,8 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	}, []);
 
 	const showLyricsAt = useCallback(
-		(timeMs: number) => {
+		(clockMs: number) => {
+			const timeMs = clockMs + LYRIC_LEAD_MS;
 			const line = findCurrentLine(lines, timeMs);
 			let shown = line;
 			let count: number | null = null;
@@ -513,7 +518,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 			}
 			lastMs = timeMs;
 
-			const video = song.videoLoops ? null : videoRef.current;
+			const video = videoRef.current;
 			if (video && timeMs >= 0) {
 				if (video.paused && !video.ended) void video.play().catch(() => {});
 				if (!video.seeking && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
@@ -535,7 +540,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		};
 		tick();
 		return () => cancelAnimationFrame(frame);
-	}, [playing, getTimeMs, sync, song.videoLoops, endMs, finish, showLyricsAt, scorer]);
+	}, [playing, getTimeMs, sync, endMs, finish, showLyricsAt, scorer]);
 
 	const seekTo = useCallback(
 		(ms: number) => {
@@ -543,14 +548,14 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 			const target = Math.max(0, Math.min(ms, endMs() - SEEK_END_GAP_MS));
 			const from = getTimeMs();
 			if (target > from) scorer.setSkipped((skips.current = addSkip(skips.current, from, target)));
-			for (const media of [bgmRef.current, song.videoLoops ? null : videoRef.current]) {
+			for (const media of [bgmRef.current, videoRef.current]) {
 				if (media) media.currentTime = target / 1000;
 			}
 			sync(target);
 			showLyricsAt(target);
 			report(status);
 		},
-		[status, endMs, getTimeMs, scorer, song.videoLoops, sync, showLyricsAt, report],
+		[status, endMs, getTimeMs, scorer, sync, showLyricsAt, report],
 	);
 	useEffect(() => {
 		socket.on("playback:seek", seekTo);
@@ -599,13 +604,28 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 
 	return (
 		<>
-			{song.bgmSrc && <audio ref={bgmRef} src={song.bgmSrc} preload="auto" />}
+			{song.bgmSrc && (
+				<audio
+					ref={bgmRef}
+					src={song.bgmSrc}
+					preload="auto"
+					onLoadedMetadata={(event) => setSongMs(event.currentTarget.duration * 1000)}
+				/>
+			)}
+			{song.background && (
+				<SongBackground
+					seed={item.id}
+					coverSrc={song.coverSrc}
+					songMs={songMs}
+					getTimeMs={getTimeMs}
+					playing={playing}
+					getRate={getSpeed}
+				/>
+			)}
 			{song.videoSrc && (
 				<video
 					ref={videoRef}
 					src={song.videoSrc}
-					loop={song.videoLoops}
-					autoPlay={song.videoLoops}
 					muted
 					playsInline
 					preload="auto"

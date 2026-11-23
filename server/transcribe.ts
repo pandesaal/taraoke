@@ -143,8 +143,13 @@ function toWords(segments: WhisperSegment[]): TimedWord[] {
 // whisper.cpp uses all CPU/GPU resources, so transcriptions run one at a time.
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Transcribes a WAV file into LRC lyrics plus timed words. */
-export function transcribe(wav: Buffer): Promise<{ lrc: string; words: TimedWord[] }> {
+// The app's song languages, as whisper names them.
+const WHISPER_LANGUAGES: Record<string, string> = { en: "en", fil: "tl" };
+
+/** Transcribes a WAV file into LRC lyrics plus timed words. `language` is a song language, when known. */
+export function transcribe(wav: Buffer, language?: string): Promise<{ lrc: string; words: TimedWord[] }> {
+	// Auto-detection can mishear sung vocals as another language entirely.
+	const whisperLanguage = (language && WHISPER_LANGUAGES[language]) || LANGUAGE;
 	const job = queue.then(async () => {
 		await prepareWhisper();
 		const dir = await mkdtemp(path.join(tmpdir(), "taraoke-"));
@@ -178,7 +183,7 @@ export function transcribe(wav: Buffer): Promise<{ lrc: string; words: TimedWord
 					"--file",
 					audio,
 					"--language",
-					LANGUAGE,
+					whisperLanguage,
 					"--max-len",
 					"1", // one word per segment
 					"--split-on-word",

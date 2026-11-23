@@ -1,14 +1,15 @@
 // The songbook: processed songs saved on the server and shared by everyone.
 import { SERVER_URL } from "../lib/serverUrl";
-import type { SongFileKind, SongRecord, SongUpdate, StoredFileKind } from "../../shared/songs";
-import { backgroundFor } from "./backgrounds";
+import { hasCover, isAudioUpload, type SongFileKind, type SongRecord, type SongUpdate, type StoredFileKind } from "../../shared/songs";
 import type { Song } from "./song";
 
 export type StoredSong = SongRecord;
 
 export interface NewSongFiles {
-	/** The uploaded file: a music video, or just audio (e.g. an MP3). */
-	video: Blob;
+	/** What was uploaded: a music video, or just audio (e.g. an MP3). */
+	upload: { type: string; name: string };
+	/** The video to show, muted. None for audio uploads. */
+	video?: Blob;
 	bgm: Blob;
 	vocals: Blob;
 }
@@ -89,39 +90,38 @@ export async function addSong(
 	files: NewSongFiles,
 	onProgress: (progress: number) => void = () => {},
 ): Promise<StoredSong> {
-	const videoName = files.video instanceof File ? files.video.name : "";
-	await request("", json("POST", { ...song, videoType: files.video.type, videoName }));
-	const kinds = ["video", "bgm", "vocals"] as const;
-	const total = kinds.reduce((sum, kind) => sum + files[kind].size, 0) || 1;
+	const { type: videoType, name: videoName } = files.upload;
+	await request("", json("POST", { ...song, videoType, videoName }));
+	// Vocals last: the song is listed once they're in.
+	const uploads = (["video", "bgm", "vocals"] as const).flatMap((kind) => {
+		const file = files[kind];
+		return file ? [{ kind, file }] : [];
+	});
+	const total = uploads.reduce((sum, { file }) => sum + file.size, 0) || 1;
 	let done = 0;
 	try {
-		for (const kind of kinds) {
-			await uploadFile(song.id, kind, files[kind], (loaded) => onProgress((done + loaded) / total));
-			done += files[kind].size;
+		for (const { kind, file } of uploads) {
+			await uploadFile(song.id, kind, file, (loaded) => onProgress((done + loaded) / total));
+			done += file.size;
 		}
 	} catch (err) {
 		// Don't leave a half-uploaded song behind.
 		await deleteSong(song.id).catch(() => {});
 		throw err;
 	}
-	return { ...song, videoType: files.video.type, videoName, files: [...kinds] };
-}
-
-/** Whether the uploaded file is audio only, with no picture to show. */
-function isAudioOnly(song: StoredSong) {
-	if (song.videoType) return song.videoType.startsWith("audio/");
-	return /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus)$/i.test(song.videoName);
+	return { ...song, videoType, videoName, files: uploads.map(({ kind }) => kind) };
 }
 
 export function toPlayableSong(stored: StoredSong): Song {
-	const audioOnly = isAudioOnly(stored);
+	// Audio uploads get background clips instead (see SongBackground).
+	const audioOnly = isAudioUpload(stored.videoType, stored.videoName);
 	return {
 		id: stored.id,
 		title: stored.title,
 		artist: stored.artist,
-		// Audio uploads get a looping background video instead (see backgrounds.ts).
-		videoSrc: audioOnly ? backgroundFor(stored.id) : fileUrl(stored.id, "video"),
-		videoLoops: audioOnly,
+		videoSrc: audioOnly ? undefined : fileUrl(stored.id, "video"),
+		background: audioOnly,
+		coverSrc: hasCover(stored) ? fileUrl(stored.id, "cover") : undefined,
 		bgmSrc: fileUrl(stored.id, "bgm"),
 		lrc: stored.lrc,
 		notes: stored.notes,

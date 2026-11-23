@@ -7,6 +7,7 @@ import express from "express";
 import { Server } from "socket.io";
 import type { ClientToServerEvents, ServerToClientEvents } from "../shared/events.ts";
 import { accountsRouter } from "./accounts.ts";
+import { backgroundsRouter } from "./backgrounds.ts";
 import { friendsRouter } from "./friends.ts";
 import { highlightsRouter } from "./highlights.ts";
 import { attachLobby } from "./lobby.ts";
@@ -29,14 +30,15 @@ app.get("/health", (_req, res) => {
 	res.json({ ok: true });
 });
 
-// Body: the isolated vocals as a WAV file. Responds with LRC lyrics.
+// Body: the isolated vocals as a WAV file; ?language= the song's, if known. Responds with LRC lyrics.
 app.post("/api/transcribe", localOnly, express.raw({ type: "audio/wav", limit: "100mb" }), async (req, res) => {
 	if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
 		res.status(400).json({ error: "Send the vocals as an audio/wav request body." });
 		return;
 	}
 	try {
-		res.json(await transcribe(req.body));
+		const language = typeof req.query.language === "string" ? req.query.language : undefined;
+		res.json(await transcribe(req.body, language));
 	} catch (err) {
 		console.error("[whisper] Transcription failed:", err);
 		res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -44,6 +46,7 @@ app.post("/api/transcribe", localOnly, express.raw({ type: "audio/wav", limit: "
 });
 
 app.use("/api/songs", songsRouter);
+app.use("/api/backgrounds", backgroundsRouter);
 app.use("/api/account", friendsRouter);
 app.use("/api/account", accountsRouter);
 app.use("/api/highlights", highlightsRouter);

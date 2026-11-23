@@ -104,11 +104,11 @@ export function UploadPage() {
 		setAdded(null);
 		try {
 			const info = { title: title.trim() || file.name.replace(/\.[^.]+$/, ""), artist: artist.trim() };
-			const { bgm, vocals, lyricsChanges: changes, ...result } = await runPipeline(file, { ...info, lyrics: pastedLyrics }, updateStep);
+			const { video, bgm, vocals, lyricsChanges: changes, ...result } = await runPipeline(file, { ...info, lyrics: pastedLyrics }, updateStep);
 			updateStep({ step: "save", status: "active", progress: 0 });
 			const saved = await addSong(
 				{ id: crypto.randomUUID(), ...info, createdAt: Date.now(), ...result, language: guessLanguage(result.lrc), notesVersion: NOTES_VERSION },
-				{ video: file, bgm, vocals },
+				{ upload: { type: file.type, name: file.name }, video, bgm, vocals },
 				(progress) => updateStep({ step: "save", status: "active", progress }),
 			);
 			// Done: the step list has served its purpose, so swap it for the "added" banner.

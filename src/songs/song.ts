@@ -6,8 +6,10 @@ export interface Song {
 	artist: string;
 	/** Background video. Leave undefined for a plain background. */
 	videoSrc?: string;
-	/** The video is a looping background, so it isn't synced to the song. */
-	videoLoops?: boolean;
+	/** No video of its own (an audio upload): background clips play instead. */
+	background?: boolean;
+	/** Album cover, shown behind the background clips while they load. */
+	coverSrc?: string;
 	/** Backing track (music without vocals). Leave undefined for silence. */
 	bgmSrc?: string;
 	/** Time-synced lyrics in LRC format ([mm:ss.xx] text). */

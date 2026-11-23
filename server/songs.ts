@@ -1,10 +1,6 @@
 // The songbook: details in MongoDB, files in the bucket.
 import { randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { pipeline } from "node:stream/promises";
+import { rm } from "node:fs/promises";
 import express, { type Request, type Response } from "express";
 import mongoose from "mongoose";
 import {
@@ -17,12 +13,12 @@ import {
 	type StoredFileKind,
 } from "../shared/songs.ts";
 import { findCover } from "./covers.ts";
+import { cached, cacheInBackground, cachePath, isCached, sendStored } from "./fileCache.ts";
 import { SongModel } from "./songModel.ts";
 import { localOnly } from "./localOnly.ts";
 import {
 	deleteObject,
 	deletePrefix,
-	getObject,
 	putObject,
 	requireStorage,
 	storageReady,
@@ -79,7 +75,7 @@ async function cacheAllFiles() {
 		for (const file of Object.values(song.storage ?? {})) {
 			if (!file?.key || (await isCached(file))) continue;
 			cacheInBackground(file);
-			await copying.get(file.key);
+			await cached(file);
 			copied++;
 		}
 	}
@@ -104,38 +100,7 @@ async function forget(file: StoredObject) {
 	await rm(cachePath(file), { force: true });
 }
 
-// Hosted storage is slow to stream from, so song files are cached on disk.
-const CACHE_DIR = process.env.SONG_CACHE_DIR ?? path.join(tmpdir(), "taraoke-song-cache");
 const fileLookups = new Map<string, StoredObject>();
-const copying = new Map<string, Promise<void>>();
-
-const cachePath = (file: StoredObject) => path.join(CACHE_DIR, file.key.replaceAll("/", "_"));
-
-async function isCached(file: StoredObject) {
-	try {
-		return (await stat(cachePath(file))).size === file.size;
-	} catch {
-		return false;
-	}
-}
-
-/** Copies the file to disk in the background, unless that's already happening. */
-function cacheInBackground(file: StoredObject) {
-	if (copying.has(file.key)) return;
-	const target = cachePath(file);
-	const partial = `${target}.partial`;
-	const copy = (async () => {
-		await mkdir(CACHE_DIR, { recursive: true });
-		await pipeline(await getObject(file.key), createWriteStream(partial));
-		await rename(partial, target);
-	})()
-		.catch(async (err) => {
-			console.error(`[songs] Couldn't cache ${file.key}:`, err);
-			await rm(partial, { force: true });
-		})
-		.finally(() => copying.delete(file.key));
-	copying.set(file.key, copy);
-}
 
 async function findFile(songId: string, kind: StoredFileKind) {
 	const lookup = `${songId}/${kind}`;
@@ -172,28 +137,17 @@ function fail(res: Response, err: unknown) {
 	res.status(status).json({ error: message });
 }
 
-/** Parses a "bytes=start-end" Range header against a file's length. */
-export function parseRange(header: string, length: number) {
-	const match = /^bytes=(\d*)-(\d*)$/.exec(header);
-	if (!match || (!match[1] && !match[2])) return null;
-	let start: number;
-	let end: number;
-	if (match[1]) {
-		start = Number(match[1]);
-		end = match[2] ? Math.min(Number(match[2]), length - 1) : length - 1;
-	} else {
-		start = Math.max(0, length - Number(match[2]));
-		end = length - 1;
-	}
-	return start <= end && start < length ? { start, end } : null;
-}
-
 export const songsRouter = express.Router();
 
 songsRouter.get("/", async (_req, res) => {
 	try {
 		// Songs still uploading (or whose upload failed) aren't listed.
-		const all = await SongModel.find(Object.fromEntries(SONG_FILE_KINDS.map((kind) => [`storage.${kind}`, { $exists: true }]))).sort({ createdAt: -1 });
+		// Audio uploads have no video.
+		const all = await SongModel.find({
+			"storage.bgm": { $exists: true },
+			"storage.vocals": { $exists: true },
+			$or: [{ "storage.video": { $exists: true } }, { videoType: /^audio\// }],
+		}).sort({ createdAt: -1 });
 		res.json(all);
 	} catch (err) {
 		fail(res, err);
@@ -295,7 +249,6 @@ songsRouter.put(
 	},
 );
 
-// Supports Range requests, so videos can be seeked without downloading them whole.
 songsRouter.get("/:id/files/:kind", requireStorage, async (req: Request<{ id: string; kind: string }>, res) => {
 	const { id, kind } = req.params;
 	if (!isStoredKind(kind)) {
@@ -308,39 +261,13 @@ songsRouter.get("/:id/files/:kind", requireStorage, async (req: Request<{ id: st
 			res.status(404).json({ error: "File not found" });
 			return;
 		}
-		// The app is cross-origin isolated, so media must opt in to being embedded.
-		res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-		res.setHeader("Content-Type", file.contentType);
-		res.setHeader("Accept-Ranges", "bytes");
-		// Covers are replaced in place, so always recheck.
-		res.setHeader("Cache-Control", kind === "cover" ? "no-cache" : "private, max-age=3600");
-
-		if (await isCached(file)) {
-			// sendFile handles Range requests itself, and keeps the headers set above.
-			res.sendFile(cachePath(file), (err) => {
-				if (err && !res.headersSent) fail(res, err);
-			});
-			return;
-		}
 		// Cache them all now so the video is ready when the song starts.
 		for (const other of SONG_FILE_KINDS) {
-			const sibling = other === kind ? file : await findFile(id, other);
+			const sibling = other === kind ? null : await findFile(id, other);
 			if (sibling && !(await isCached(sibling))) cacheInBackground(sibling);
 		}
-
-		const range = req.headers.range && parseRange(req.headers.range, file.size);
-		if (req.headers.range && !range) {
-			res.status(416).setHeader("Content-Range", `bytes */${file.size}`).end();
-			return;
-		}
-		if (range) {
-			res.status(206);
-			res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${file.size}`);
-			res.setHeader("Content-Length", range.end - range.start + 1);
-		} else {
-			res.setHeader("Content-Length", file.size);
-		}
-		await pipeline(await getObject(file.key, range || undefined), res);
+		// Covers are replaced in place, so always recheck.
+		await sendStored(req, res, file, kind === "cover" ? "no-cache" : "private, max-age=3600");
 	} catch (err) {
 		// Usually the player cancelling the request (e.g. when seeking).
 		if (!res.headersSent) fail(res, err);

@@ -1,16 +1,18 @@
 // Video → karaoke song: audio, vocal separation, lyrics, notes, then MP3s.
-import type { LyricsSource } from "../../../shared/songs";
+import { isAudioUpload, type LyricsSource } from "../../../shared/songs";
 import type { Note } from "../scoring/referenceNotes";
-import { encodeMp3, extractAudio } from "./extractAudio";
+import { encodeMp3, extractAudio, muteVideo } from "./extractAudio";
 import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
 import { WHISPER_SAMPLE_RATE, type StereoAudio } from "./types";
 import { matchLyrics, pastedLines, type LyricsChanges } from "./matchLyrics";
 import { parseLrcLines } from "../../../shared/words";
+import { guessLanguage } from "../../../shared/language";
 import { transcribeLyrics } from "./transcribeLyrics";
 import { extractNotesInWorker, separateInWorker } from "./workerClient";
 
 export const PIPELINE_STEPS = [
 	{ id: "extract", label: "Extracting audio from video" },
+	{ id: "mute", label: "Removing the video's sound" },
 	{ id: "lyricsLookup", label: "Looking up lyrics online (LRCLIB)" },
 	{ id: "separationModel", label: "Loading vocal separation model (~166 MB, first time only)" },
 	{ id: "separate", label: "Separating vocals from music" },
@@ -30,6 +32,8 @@ export interface StepUpdate {
 }
 
 export interface PipelineResult {
+	/** The video to show, muted. Undefined for audio uploads. */
+	video?: Blob;
 	/** Backing track without vocals. */
 	bgm: Blob;
 	/** Isolated vocals, kept as the reference for pitch scoring. */
@@ -72,7 +76,7 @@ function toMono(audio: StereoAudio): Float32Array {
 }
 
 export async function runPipeline(
-	video: File,
+	file: File,
 	{ title, artist, lyrics: pasted }: SongInfo,
 	onUpdate: (update: StepUpdate) => void,
 ): Promise<PipelineResult> {
@@ -84,8 +88,23 @@ export async function runPipeline(
 	const skip = (step: StepId) => onUpdate({ step, status: "skipped", progress: null });
 
 	reporter("extract")(0);
-	const mix = await extractAudio(video, reporter("extract"));
+	const mix = await extractAudio(file, reporter("extract"));
 	done("extract");
+
+	// Before the rest: FFmpeg runs one command at a time, and encoding uses it later.
+	let video: Blob | undefined;
+	if (isAudioUpload(file.type, file.name)) skip("mute");
+	else {
+		reporter("mute")(0);
+		try {
+			video = await muteVideo(file, reporter("mute"));
+			done("mute");
+		} catch (err) {
+			console.warn("Couldn't remove the video's sound, keeping it as is:", err);
+			video = file;
+			done("mute", "Kept the original");
+		}
+	}
 
 	const pastedText = pasted ? pastedLines(pasted) : [];
 	if (pastedText.length) skip("lyricsLookup");
@@ -123,7 +142,9 @@ export async function runPipeline(
 		reporter("transcribe")(null);
 		let heard: Awaited<ReturnType<typeof transcribeLyrics>>;
 		try {
-			heard = await transcribeLyrics(await toWhisperInput(stems.vocals), WHISPER_SAMPLE_RATE);
+			// From the lyrics when there are some: whisper's own guess can mishear the language.
+			const text = pastedText.length ? pastedText.join("\n") : best?.found.lrc;
+			heard = await transcribeLyrics(await toWhisperInput(stems.vocals), WHISPER_SAMPLE_RATE, text ? guessLanguage(text) : undefined);
 		} catch (error) {
 			if (!best) throw error;
 			skip("transcribe");
@@ -182,5 +203,5 @@ export async function runPipeline(
 	})();
 
 	const [lyricsResult, { bgm, vocals }, notesResult] = await Promise.all([lyrics, encode, notes]);
-	return { bgm, vocals, notes: notesResult, ...lyricsResult };
+	return { video, bgm, vocals, notes: notesResult, ...lyricsResult };
 }

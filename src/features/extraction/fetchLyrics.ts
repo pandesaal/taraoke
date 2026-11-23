@@ -117,6 +117,10 @@ const DRIFT_FRAMES = 5;
 const DRIFT_COST = 0.04;
 // ...while a bigger jump (an edit in the video) costs about two lines' worth of evidence.
 const JUMP_COST = 1.5;
+// An upload this close in length to the studio track is that recording (e.g. an MP3), with no edits:
+// only a small constant offset, no jumps. Dense vocals (rap) otherwise "fit" anywhere.
+const SAME_RECORDING_SECONDS = 5;
+const SAME_RECORDING_OFFSET_SECONDS = 1.5;
 // How much of a line is checked for singing.
 const MAX_LINE_CHECK_FRAMES = 40;
 
@@ -194,8 +198,14 @@ function align(lrc: string, activity: Uint8Array, trackDuration: number): { lrc:
 	};
 
 	const videoDuration = activity.length * FRAME_SECONDS;
-	const minOffset = Math.round(MIN_OFFSET_SECONDS / FRAME_SECONDS);
-	const maxOffset = Math.round((Math.max(0, videoDuration - trackDuration) + EXTRA_OFFSET_SECONDS) / FRAME_SECONDS);
+	const sameRecording = Math.abs(videoDuration - trackDuration) <= SAME_RECORDING_SECONDS;
+	const jumpCost = sameRecording ? Infinity : JUMP_COST;
+	const minOffset = Math.round((sameRecording ? -SAME_RECORDING_OFFSET_SECONDS : MIN_OFFSET_SECONDS) / FRAME_SECONDS);
+	const maxOffset = Math.round(
+		(sameRecording
+			? SAME_RECORDING_OFFSET_SECONDS
+			: Math.max(0, videoDuration - trackDuration) + EXTRA_OFFSET_SECONDS) / FRAME_SECONDS,
+	);
 	const states = maxOffset - minOffset + 1;
 
 	// Viterbi: best total fit for each offset of the current line, and where it came from.
@@ -209,7 +219,7 @@ function align(lrc: string, activity: Uint8Array, trackDuration: number): { lrc:
 		const back = new Int32Array(states);
 		for (let o = 0; o < states; o++) {
 			let best = bestAny;
-			let bestValue = previous[bestAny] - JUMP_COST;
+			let bestValue = previous[bestAny] - jumpCost;
 			for (let d = -DRIFT_FRAMES; d <= DRIFT_FRAMES; d++) {
 				const p = o + d;
 				if (p < 0 || p >= states) continue;
