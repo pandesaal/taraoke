@@ -88,7 +88,7 @@ async function saveFile(songId: string, kind: StoredFileKind, body: Buffer | Nod
 	const size = await putObject(key, body, contentType);
 	const file: StoredObject = { key, size, contentType };
 	const before = await SongModel.findOneAndUpdate({ id: songId }, { $set: { [`storage.${kind}`]: file } }, { projection: { storage: 1 } });
-	fileLookups.set(`${songId}/${kind}`, file);
+	fileLookups.set(`${songId}/${kind}`, { ...file, at: Date.now() });
 	// The song was deleted meanwhile.
 	if (!before) await deleteObject(key);
 	const old = before?.storage?.[kind];
@@ -100,14 +100,18 @@ async function forget(file: StoredObject) {
 	await rm(cachePath(file), { force: true });
 }
 
-const fileLookups = new Map<string, StoredObject>();
+// Short-lived: another server (e.g. local dev) may replace files in the shared DB/bucket.
+const LOOKUP_TTL_MS = 15_000;
+const fileLookups = new Map<string, StoredObject & { at?: number }>();
 
-async function findFile(songId: string, kind: StoredFileKind) {
+async function findFile(songId: string, kind: StoredFileKind): Promise<StoredObject | undefined> {
 	const lookup = `${songId}/${kind}`;
 	const known = fileLookups.get(lookup);
-	if (known) return known;
+	if (known?.at && Date.now() - known.at < LOOKUP_TTL_MS) return known;
 	const file = (await SongModel.findOne({ id: songId }, { storage: 1 }))?.storage?.[kind];
-	if (file) fileLookups.set(lookup, file);
+	if (known && known.key !== file?.key) await rm(cachePath(known), { force: true });
+	if (file) fileLookups.set(lookup, { key: file.key, size: file.size, contentType: file.contentType, at: Date.now() });
+	else fileLookups.delete(lookup);
 	return file;
 }
 

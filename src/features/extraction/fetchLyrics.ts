@@ -121,6 +121,10 @@ const JUMP_COST = 1.5;
 // only a small constant offset, no jumps. Dense vocals (rap) otherwise "fit" anywhere.
 const SAME_RECORDING_SECONDS = 5;
 const SAME_RECORDING_OFFSET_SECONDS = 1.5;
+
+/** Whether an upload of `uploadSeconds` is the studio recording the lyrics were timed to. */
+export const isSameRecording = (found: FoundLyrics, uploadSeconds: number) =>
+	Math.abs(uploadSeconds - found.duration) <= SAME_RECORDING_SECONDS;
 // How much of a line is checked for singing.
 const MAX_LINE_CHECK_FRAMES = 40;
 

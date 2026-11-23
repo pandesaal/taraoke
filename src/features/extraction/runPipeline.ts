@@ -2,7 +2,7 @@
 import { isAudioUpload, type LyricsSource } from "../../../shared/songs";
 import type { Note } from "../scoring/referenceNotes";
 import { encodeMp3, extractAudio, muteVideo } from "./extractAudio";
-import { bestAlignedLyrics, findSyncedLyrics } from "./fetchLyrics";
+import { bestAlignedLyrics, findSyncedLyrics, isSameRecording } from "./fetchLyrics";
 import { WHISPER_SAMPLE_RATE, type StereoAudio } from "./types";
 import { matchLyrics, pastedLines, type LyricsChanges } from "./matchLyrics";
 import { parseLrcLines } from "../../../shared/words";
@@ -137,6 +137,11 @@ export async function runPipeline(
 	const lyrics = (async (): Promise<Pick<PipelineResult, "lrc" | "lyricsSource" | "lyricsChanges">> => {
 		// The version of the lyrics whose timing fits the vocals best.
 		const best = bestAlignedLyrics(await lookup, vocalsMono, stems.vocals.sampleRate);
+		// The studio recording itself: its lyrics already fit, and matching to misheard words only breaks them.
+		if (best && isSameRecording(best.found, mix.left.length / mix.sampleRate)) {
+			skip("transcribe");
+			return { lrc: best.lrc, lyricsSource: "lrclib" };
+		}
 
 		// Whisper can't report progress, only that it's working.
 		reporter("transcribe")(null);
