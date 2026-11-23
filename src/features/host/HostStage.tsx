@@ -1,6 +1,6 @@
 // The Host Display's karaoke stage.
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
-import { Camera, Crown, Loader2, Play, SkipForward, Volume2 } from "lucide-react";
+import { Camera, Crown, Loader2, Play, RotateCcw, SkipForward, VideoOff, Volume2 } from "lucide-react";
 import { useCamera } from "../highlights/camera";
 import { CameraPreview } from "../highlights/CameraPreview";
 import { uploadClip, usePartyClips } from "../highlights/highlightsApi";
@@ -11,7 +11,8 @@ import { presetMoments } from "../highlights/moments";
 import { useMomentRecorder } from "../highlights/useMomentRecorder";
 import { useHypeDetector } from "../highlights/useHypeDetector";
 import { keyShift, type PlaybackStatus, type QueueItem, type RoomState, type SingerUpdate } from "../../../shared/events";
-import { primaryButton } from "../../components/styles";
+import { primaryButton, secondaryButton } from "../../components/styles";
+import { mediaGate } from "./mediaGate";
 import { NOTES_VERSION } from "../scoring/referenceNotes";
 import { ensureNotes } from "../extraction/savedSongs";
 import { getSong, toPlayableSong } from "../../songs/library";
@@ -71,6 +72,10 @@ const UNLOCK_CHECK_MS = 600;
 const PLAYED_STEP_MS = 1000;
 // A scrub stops this short of the end, so the song doesn't finish the moment it lands.
 const SEEK_END_GAP_MS = 1000;
+// How often loading is rechecked, for the timeout.
+const LOAD_CHECK_MS = 500;
+// How long "Video couldn't load" stays up.
+const VIDEO_NOTICE_MS = 6000;
 
 type LiveSinger = SingerUpdate & { receivedAt: number };
 
@@ -271,26 +276,42 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		[report],
 	);
 
-	// Ready once the music and video can play through.
+	// Ready once the backing track can play through; the video catches up on its own.
+	const [loadFailed, setLoadFailed] = useState(false);
+	// Goes up with each "Try again", restarting the wait.
+	const [loadTry, setLoadTry] = useState(0);
 	useEffect(() => {
-		const media = [bgmRef.current, videoRef.current].filter(
-			(element): element is HTMLMediaElement => element !== null,
-		);
+		const primary = bgmRef.current ?? videoRef.current;
+		const startedAt = performance.now();
+		let timer = 0;
 		const check = () => {
-			const ready = media.every(
-				(element) =>
-					element.error !== null || element.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA,
-			);
-			if (ready) setStatus((current) => (current === "loading" ? "ready" : current));
+			const state = primary && { readyState: primary.readyState, error: primary.error !== null };
+			const gate = mediaGate(state, performance.now() - startedAt);
+			if (gate === "ready") setStatus((current) => (current === "loading" ? "ready" : current));
+			setLoadFailed(gate === "failed");
+			if (gate !== "loading") window.clearInterval(timer);
 		};
-		for (const element of media)
-			for (const event of ["canplaythrough", "error"]) element.addEventListener(event, check);
+		timer = window.setInterval(check, LOAD_CHECK_MS);
+		for (const event of ["canplaythrough", "error"]) primary?.addEventListener(event, check);
 		check();
 		return () => {
-			for (const element of media)
-				for (const event of ["canplaythrough", "error"]) element.removeEventListener(event, check);
+			window.clearInterval(timer);
+			for (const event of ["canplaythrough", "error"]) primary?.removeEventListener(event, check);
 		};
-	}, [song.bgmSrc, song.videoSrc]);
+	}, [song.bgmSrc, song.videoSrc, loadTry]);
+	const retryLoad = useCallback(() => {
+		(bgmRef.current ?? videoRef.current)?.load();
+		setLoadTry((n) => n + 1);
+	}, []);
+
+	// The video fades in once it plays; until then the cover shows.
+	const [videoShown, setVideoShown] = useState(false);
+	const [videoFailed, setVideoFailed] = useState(false);
+	useEffect(() => {
+		if (!videoFailed) return;
+		const timer = window.setTimeout(() => setVideoFailed(false), VIDEO_NOTICE_MS);
+		return () => window.clearTimeout(timer);
+	}, [videoFailed]);
 
 	useEffect(() => {
 		const bgm = bgmRef.current;
@@ -622,6 +643,13 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 					getRate={getSpeed}
 				/>
 			)}
+			{song.videoSrc && song.coverSrc && (
+				<img
+					src={song.coverSrc}
+					alt=""
+					className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-2xl"
+				/>
+			)}
 			{song.videoSrc && (
 				<video
 					ref={videoRef}
@@ -629,7 +657,11 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 					muted
 					playsInline
 					preload="auto"
-					className="absolute inset-0 h-full w-full object-cover"
+					onPlaying={() => setVideoShown(true)}
+					onError={() => setVideoFailed(true)}
+					className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${
+						videoShown ? "opacity-100" : "opacity-0"
+					}`}
 				/>
 			)}
 			<div className="absolute inset-x-0 top-0 h-1/2 bg-linear-to-b from-ink/70 to-transparent" />
@@ -690,6 +722,13 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 				</div>
 			)}
 
+			{videoFailed && (
+				<div className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-ink/80 px-4 py-2 text-sm text-white/80 backdrop-blur">
+					<VideoOff size={16} />
+					Video couldn't load, playing without it
+				</div>
+			)}
+
 			{status === "paused" && (
 				<div className="absolute top-4 left-1/2 -translate-x-1/2 rounded-full bg-ink/80 px-5 py-2 font-semibold backdrop-blur">
 					Paused
@@ -728,20 +767,37 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 								<h2 className="mt-2 text-5xl md:text-6xl">{song.title}</h2>
 								<p className="mt-2 text-xl text-white/60">{song.artist}</p>
 							</div>
-							<button
-								type="button"
-								onClick={start}
-								disabled={status !== "ready"}
-								className={`${primaryButton} px-10 py-3.5 text-xl disabled:cursor-wait`}>
-								{status === "ready" ? (
-									<Play size={22} fill="currentColor" />
-								) : (
-									<Loader2 size={22} className="animate-spin" />
-								)}
-								{status === "ready"
-									? `Start singing (${Math.max(0, autoStartIn)})`
-									: "Loading the song…"}
-							</button>
+							{loadFailed && status === "loading" ? (
+								<div className="flex flex-col items-center gap-3">
+									<p className="text-lg text-pink">Couldn't load "{song.title}".</p>
+									<div className="flex gap-3">
+										<button type="button" onClick={retryLoad} className={primaryButton}>
+											<RotateCcw size={18} /> Try again
+										</button>
+										<button
+											type="button"
+											onClick={() => socket.emit("queue:skip")}
+											className={secondaryButton}>
+											<SkipForward size={18} fill="currentColor" /> Skip song
+										</button>
+									</div>
+								</div>
+							) : (
+								<button
+									type="button"
+									onClick={start}
+									disabled={status !== "ready"}
+									className={`${primaryButton} px-10 py-3.5 text-xl disabled:cursor-wait`}>
+									{status === "ready" ? (
+										<Play size={22} fill="currentColor" />
+									) : (
+										<Loader2 size={22} className="animate-spin" />
+									)}
+									{status === "ready"
+										? `Start singing (${Math.max(0, autoStartIn)})`
+										: "Loading the song…"}
+								</button>
+							)}
 							<p className="text-white/50">Turn your Pocket Mic on to sing along.</p>
 						</div>
 						<div className="w-full max-w-md rounded-3xl bg-ink-900/80 p-6 ring-1 ring-white/5">
