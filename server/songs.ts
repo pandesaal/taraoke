@@ -115,6 +115,15 @@ async function findFile(songId: string, kind: StoredFileKind): Promise<StoredObj
 	return file;
 }
 
+/** Starts caching a song's files on disk, e.g. once it's queued. */
+export async function warmSongFiles(songId: string) {
+	if (!storageReady()) return;
+	for (const kind of SONG_FILE_KINDS) {
+		const file = await findFile(songId, kind);
+		if (file && !(await isCached(file))) cacheInBackground(file);
+	}
+}
+
 async function deleteFile(songId: string, kind: StoredFileKind) {
 	fileLookups.delete(`${songId}/${kind}`);
 	const before = await SongModel.findOneAndUpdate({ id: songId }, { $unset: { [`storage.${kind}`]: 1 } }, { projection: { storage: 1 } });

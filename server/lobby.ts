@@ -21,6 +21,7 @@ import { partySummary } from "../shared/standings.ts";
 import { QUIZ_ROUNDS } from "../shared/quiz.ts";
 import { pickQuizSongs, QuizGame } from "./quiz.ts";
 import { advance, shuffled } from "./queueActions.ts";
+import { warmSongFiles } from "./songs.ts";
 
 type LobbyServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type LobbySocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -350,6 +351,7 @@ export function attachLobby(io: LobbyServer) {
 				cover: song.cover === true,
 				addedBy: player.id,
 			});
+			void warmSongFiles(song.songId).catch((err) => console.error("[songs] Couldn't warm files:", err));
 			// Nothing on stage yet: this song goes straight up (after the quiz, if one's on).
 			if (!room.state.current && !room.quiz) advance(room.state);
 			broadcast(room);

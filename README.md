@@ -74,6 +74,10 @@ Songs saved in the browser by older versions of the app show up on the Songbook 
 
 Songs uploaded as audio only (an MP3, for example) have no picture, so they play a looping background video behind the lyrics instead. Put `.mp4`, `.webm` or `.mov` files in `src/assets/backgrounds/` and they're picked up automatically, with no list to update. Each song always gets the same one, chosen from the song's ID. Keep them short, muted-friendly loops (a few MB each), since they're bundled with the app.
 
+## Demo days
+
+The server runs on Render's free plan, which sleeps after 15 minutes without traffic. Waking up takes about a minute and clears the server's file cache. Before a demo or UAT, point a free cron service (such as cron-job.org) at `https://<server>/health` every 10 minutes to keep it awake. One always-on free web service fits within Render's 750 free hours a month; static sites don't use any.
+
 ## Contributions
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) when contributing to the repository.

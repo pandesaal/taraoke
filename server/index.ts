@@ -7,7 +7,7 @@ import express from "express";
 import { Server } from "socket.io";
 import type { ClientToServerEvents, ServerToClientEvents } from "../shared/events.ts";
 import { accountsRouter } from "./accounts.ts";
-import { backgroundsRouter } from "./backgrounds.ts";
+import { backgroundsRouter, warmBackgrounds } from "./backgrounds.ts";
 import { friendsRouter } from "./friends.ts";
 import { highlightsRouter } from "./highlights.ts";
 import { attachLobby } from "./lobby.ts";
@@ -77,6 +77,7 @@ attachSocial(io as unknown as Server);
 httpServer.listen(PORT, () => {
 	console.log(`Lobby server listening on http://localhost:${PORT}`);
 	connectSongs().catch((err) => console.error("[songs] Couldn't connect to MongoDB (set MONGODB_URI in .env):", err));
+	warmBackgrounds().catch((err) => console.error("[backgrounds] Couldn't cache clips:", err));
 	// Uploads are local-only, so the deployed server skips whisper (it needs too much memory).
 	if (process.env.NODE_ENV !== "production")
 		prepareWhisper().catch((err) => console.error("[whisper] Setup failed:", err));
