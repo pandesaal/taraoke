@@ -314,7 +314,8 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 
 	return (
 		<PhoneSingerContext.Provider value={value}>
-			{online && song?.bgmSrc && <audio ref={audioRef} src={song.bgmSrc} preload="auto" />}
+			{/* CORS mode, so a key change (Web Audio) isn't silenced when the server is another origin. */}
+			{online && song?.bgmSrc && <audio ref={audioRef} src={song.bgmSrc} crossOrigin="anonymous" preload="auto" />}
 			{children}
 		</PhoneSingerContext.Provider>
 	);

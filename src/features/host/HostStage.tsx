@@ -621,6 +621,8 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 				<audio
 					ref={bgmRef}
 					src={song.bgmSrc}
+					// CORS mode, so a key change (Web Audio) isn't silenced when the server is another origin.
+					crossOrigin="anonymous"
 					preload="auto"
 					onLoadedMetadata={(event) => setSongMs(event.currentTarget.duration * 1000)}
 				/>
