@@ -14,6 +14,8 @@ import { keyShift, type PlaybackStatus, type QueueItem, type RoomState, type Sin
 import { primaryButton, secondaryButton } from "../../components/styles";
 import { mediaGate } from "./mediaGate";
 import { takePreparedSong, usePrefetchNext } from "./usePrefetchNext";
+import { stageDebug } from "./stageDebug";
+import { StageDebugPanel } from "./StageDebugPanel";
 import { toPlayableSong } from "../../songs/library";
 import type { Song } from "../../songs/song";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
@@ -76,6 +78,11 @@ const SEEK_END_GAP_MS = 1000;
 const LOAD_CHECK_MS = 500;
 // How long "Video couldn't load" stays up.
 const VIDEO_NOTICE_MS = 6000;
+// Debug log (?debug): frame gaps and clock jumps bigger than these are logged; stats this often.
+const DEBUG_GAP_MS = 100;
+const DEBUG_JUMP_MS = 100;
+const DEBUG_STATS_MS = 5000;
+const DEBUG_MEDIA_EVENTS = ["waiting", "stalled", "playing", "pause", "seeking", "seeked", "ratechange", "error", "emptied"];
 // Phones' readings arrive a little late here, so the pitch ball waits longer before hiding.
 const HOST_BALL_HOLD_MS = 500;
 
@@ -111,6 +118,7 @@ export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement>
 	return (
 		<div ref={containerRef} className="relative h-full w-full overflow-hidden bg-ink-900">
 			{room && <ReactionLayer room={room} />}
+			{stageDebug && <StageDebugPanel log={stageDebug} />}
 			{room?.quiz && <QuizStage room={room} quiz={room.quiz} />}
 			{!room || !item ? (
 				room && <IdleStage room={room} />
@@ -275,6 +283,33 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		[report],
 	);
 
+	// Debug log: what the music and video players do (buffering, seeks, errors).
+	useEffect(() => {
+		if (!stageDebug) return;
+		const log = stageDebug;
+		const players = [
+			["bgm", bgmRef.current],
+			["video", videoRef.current],
+		] as const;
+		const offs = players.flatMap(([name, element]) =>
+			element
+				? DEBUG_MEDIA_EVENTS.map((event) => {
+						const onEvent = () =>
+							log.add("media", {
+								el: name,
+								event,
+								atMs: Math.round(element.currentTime * 1000),
+								readyState: element.readyState,
+								error: element.error?.code ?? null,
+							});
+						element.addEventListener(event, onEvent);
+						return () => element.removeEventListener(event, onEvent);
+					})
+				: [],
+		);
+		return () => offs.forEach((off) => off());
+	}, [song.bgmSrc, song.videoSrc]);
+
 	// Ready once the backing track can play through; the video catches up on its own.
 	const [loadFailed, setLoadFailed] = useState(false);
 	// Goes up with each "Try again", restarting the wait.
@@ -356,6 +391,15 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	}, [pauseClock, changeStatus]);
 
 	const start = useCallback(() => {
+		stageDebug?.add("start", {
+			song: item.title,
+			songId: item.songId,
+			lines: lines.length,
+			notes: notes.length,
+			leadInMs,
+			network: (navigator as { connection?: { effectiveType?: string; rtt?: number } }).connection ?? null,
+			userAgent: navigator.userAgent,
+		});
 		// A fresh attempt: everyone's score for this song starts over.
 		attempt.current += 1;
 		skips.current = [];
@@ -385,7 +429,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 				.finally(() => (bgm.muted = false));
 		}
 		play();
-	}, [resetClock, leadInMs, scorer, getTimeMs, play]);
+	}, [resetClock, leadInMs, scorer, getTimeMs, play, item.title, item.songId, lines.length, notes.length]);
 
 	const finish = useCallback(() => {
 		pauseClock();
@@ -398,6 +442,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	// Commands from anyone in the party.
 	useEffect(() => {
 		const onCommand = (command: "play" | "pause" | "restart") => {
+			stageDebug?.add("command", { command, status });
 			if (quizOn && command !== "pause") return;
 			if (command === "restart") start();
 			else if (command === "pause" && status === "playing") pause();
@@ -451,9 +496,14 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 
 	// Singers with their mic on (or who sang), as of the last scoreboard refresh.
 	const [liveSingers, setLiveSingers] = useState<LiveSinger[]>([]);
+	// For the debug log: singer updates and points since its last stats line, and the last line logged.
+	const debugCounts = useRef({ updates: 0, points: 0 });
+	const debugLine = useRef(-2);
 	const onSinger = useCallback(
 		(update: SingerUpdate) => {
 			if (update.queueItemId !== item.id) return;
+			debugCounts.current.updates++;
+			debugCounts.current.points += update.points?.length ?? 1;
 			live.current.set(update.playerId, { ...update, receivedAt: performance.now() });
 			// Drawn as the phone smoothed it, every point, in the phone's octave.
 			let trail = trails.current.get(update.playerId);
@@ -483,6 +533,22 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		(clockMs: number) => {
 			const timeMs = clockMs + LYRIC_LEAD_MS;
 			const line = findCurrentLine(lines, timeMs);
+			if (stageDebug && line !== debugLine.current) {
+				// Anything but the next line means a seek or skip, so its lateness isn't lag.
+				const jump = line !== debugLine.current + 1;
+				debugLine.current = line;
+				const bgm = bgmRef.current;
+				stageDebug.add("line", {
+					line,
+					jump,
+					lineMs: lines[line]?.time ?? null,
+					// How long after its time the line came up (about one frame when all is well).
+					lateMs: line >= 0 ? Math.round(timeMs - lines[line].time) : null,
+					clockMs: Math.round(clockMs),
+					musicMs: bgm ? Math.round(bgm.currentTime * 1000) : null,
+					text: lines[line]?.text.slice(0, 32) ?? "",
+				});
+			}
 			let shown = line;
 			let count: number | null = null;
 			let showNext = true;
@@ -513,7 +579,33 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		let stalledSince: number | null = null;
 		let videoSeekStartedAt: number | null = null;
 		let videoSeekMs = 150;
+		let lastFrameAt = performance.now();
+		let statsFrom = lastFrameAt;
+		let frames = 0;
+		let maxGapMs = 0;
 		const tick = () => {
+			if (stageDebug) {
+				const frameAt = performance.now();
+				const gapMs = frameAt - lastFrameAt;
+				if (gapMs > DEBUG_GAP_MS) stageDebug.add("gap", { ms: Math.round(gapMs) });
+				maxGapMs = Math.max(maxGapMs, gapMs);
+				lastFrameAt = frameAt;
+				frames++;
+				if (frameAt - statsFrom >= DEBUG_STATS_MS) {
+					const seconds = (frameAt - statsFrom) / 1000;
+					const counts = debugCounts.current;
+					stageDebug.add("stats", {
+						fps: Math.round(frames / seconds),
+						maxGapMs: Math.round(maxGapMs),
+						updatesPerS: Math.round(counts.updates / seconds),
+						pointsPerS: Math.round(counts.points / seconds),
+					});
+					debugCounts.current = { updates: 0, points: 0 };
+					statsFrom = frameAt;
+					frames = 0;
+					maxGapMs = 0;
+				}
+			}
 			let timeMs = getTimeMs();
 			const bgm = bgmRef.current;
 			if (bgm && timeMs >= 0) {
@@ -522,6 +614,8 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 				const advancing =
 					!bgm.paused && !bgm.seeking && bgm.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
 				if (!advancing || Math.abs(musicMs - timeMs) > CLOCK_SYNC_MS) {
+					if (stageDebug && Math.abs(musicMs - timeMs) > DEBUG_JUMP_MS)
+						stageDebug.add("resync", { clockMs: Math.round(timeMs), musicMs: Math.round(musicMs), advancing, readyState: bgm.readyState });
 					sync(musicMs);
 					timeMs = musicMs;
 				}
@@ -550,6 +644,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 					}
 					const driftMs = video.currentTime * 1000 - timeMs;
 					if (Math.abs(driftMs) > VIDEO_SEEK_MS) {
+						stageDebug?.add("videoSeek", { driftMs: Math.round(driftMs), toMs: Math.round(timeMs + videoSeekMs) });
 						video.currentTime = (timeMs + videoSeekMs) / 1000;
 						videoSeekStartedAt = performance.now();
 					} else {
@@ -569,6 +664,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 			if (status !== "playing" && status !== "paused") return;
 			const target = Math.max(0, Math.min(ms, endMs() - SEEK_END_GAP_MS));
 			const from = getTimeMs();
+			stageDebug?.add("seek", { fromMs: Math.round(from), toMs: Math.round(target) });
 			if (target > from) scorer.setSkipped((skips.current = addSkip(skips.current, from, target)));
 			for (const media of [bgmRef.current, videoRef.current]) {
 				if (media) media.currentTime = target / 1000;
