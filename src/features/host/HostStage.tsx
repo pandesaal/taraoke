@@ -25,7 +25,8 @@ import { applyBgmEffects, bgmNeedsUnlock, unlockBgm } from "../playback/bgmEffec
 import { useSongClock } from "../playback/useSongClock";
 import { isSung, lineProgress, notesForLyrics, shiftNotes } from "../scoring/lyricNotes";
 import { NoteLane, type LaneSinger } from "../scoring/NoteLane";
-import { createPitchTrail, type PitchTrail } from "../scoring/pitchTrail";
+import { createReceivedTrail, type PitchTrail } from "../scoring/pitchTrail";
+import { readUpdatePoints } from "../scoring/singerPoints";
 import { createScorer } from "../scoring/score";
 import { JoinQr } from "../lobby/JoinQr";
 import { PlayerIcon } from "../lobby/ui";
@@ -75,6 +76,8 @@ const SEEK_END_GAP_MS = 1000;
 const LOAD_CHECK_MS = 500;
 // How long "Video couldn't load" stays up.
 const VIDEO_NOTICE_MS = 6000;
+// Phones' readings arrive a little late here, so the pitch ball waits longer before hiding.
+const HOST_BALL_HOLD_MS = 500;
 
 type LiveSinger = SingerUpdate & { receivedAt: number };
 
@@ -209,8 +212,9 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	}, [lines]);
 	// Fed with every singer's pitch, so notes light up when anyone hits them.
 	const scorer = useMemo(() => createScorer(notes), [notes]);
-	// Each singer's pitch line, by player id.
+	// Each singer's pitch line and the octave their phone draws it in, by player id.
 	const trails = useRef(new Map<string, PitchTrail>());
+	const shifts = useRef(new Map<string, number>());
 	const players = useRef(room.players);
 	useEffect(() => {
 		players.current = room.players;
@@ -219,7 +223,10 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		(): LaneSinger[] =>
 			[...trails.current].flatMap(([id, trail]) => {
 				const player = players.current.find((p) => p.id === id);
-				return player ? [{ id, trail, color: player.color }] : [];
+				if (!player) return [];
+				// Older phones don't send their shift; the lane then picks its own.
+				const shift = shifts.current.get(id);
+				return [{ id, trail, color: player.color, octaveShift: shift === undefined ? undefined : () => shift }];
 			}),
 		[],
 	);
@@ -356,6 +363,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		resetClock(-leadInMs);
 		scorer.reset();
 		trails.current.clear();
+		shifts.current.clear();
 		for (const media of [videoRef.current, bgmRef.current]) {
 			if (!media) continue;
 			media.pause();
@@ -447,13 +455,14 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 		(update: SingerUpdate) => {
 			if (update.queueItemId !== item.id) return;
 			live.current.set(update.playerId, { ...update, receivedAt: performance.now() });
+			// Drawn as the phone smoothed it, every point, in the phone's octave.
 			let trail = trails.current.get(update.playerId);
-			if (!trail) trails.current.set(update.playerId, (trail = createPitchTrail()));
-			trail.add(update.timeMs, update.midi, update.midi !== null);
-			scorer.addFrame({
-				timeMs: update.timeMs,
-				frequency: update.midi === null ? null : midiToFrequency(update.midi),
-			});
+			if (!trail) trails.current.set(update.playerId, (trail = createReceivedTrail()));
+			for (const [timeMs, midi] of readUpdatePoints(update)) {
+				trail.add(timeMs, midi, midi !== null);
+				scorer.addFrame({ timeMs, frequency: midi === null ? null : midiToFrequency(midi) });
+			}
+			if (update.octaveShift !== undefined) shifts.current.set(update.playerId, update.octaveShift);
 		},
 		[item.id, scorer],
 	);
@@ -663,7 +672,13 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 
 			{started && notes.length > 0 && (
 				<div className="absolute inset-x-0 top-6 h-[35%]">
-					<NoteLane notes={notes} scorer={scorer} getTimeMs={getTimeMs} singers={laneSingers} />
+					<NoteLane
+							notes={notes}
+							scorer={scorer}
+							getTimeMs={getTimeMs}
+							singers={laneSingers}
+							ballHoldMs={HOST_BALL_HOLD_MS}
+						/>
 				</div>
 			)}
 

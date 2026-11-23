@@ -156,6 +156,10 @@ export interface SingerUpdate {
 	micOn: boolean;
 	/** Loudest mic level (RMS, 0 to 1) since the last update, for spotting hype moments. */
 	level?: number;
+	/** Every pitch point since the last update, as [timeMs, midi]. Missing from older phones. */
+	points?: [timeMs: number, midi: number | null][];
+	/** The octave shift (a multiple of 12) the phone draws the singer's line with. */
+	octaveShift?: number;
 }
 
 export type PlaybackCommand = "play" | "pause" | "restart";

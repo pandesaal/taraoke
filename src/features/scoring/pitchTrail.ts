@@ -25,6 +25,27 @@ export interface PitchTrail {
 	latestSung(): SungPoint | null;
 }
 
+/** A trail of points smoothed elsewhere (by the singer's phone), kept as they are. */
+export function createReceivedTrail(): PitchTrail {
+	let points: SungPoint[] = [];
+	let lastSung: SungPoint | null = null;
+	return {
+		add(timeMs, midi) {
+			const point = { timeMs, midi };
+			points.push(point);
+			if (midi !== null) lastSung = point;
+			const stale = points.findIndex((p) => p.timeMs >= timeMs - TRAIL_MS);
+			if (stale > 0) points = points.slice(stale);
+		},
+		clear() {
+			points = [];
+			lastSung = null;
+		},
+		points: () => points,
+		latestSung: () => lastSung,
+	};
+}
+
 /** Moves `midi` to the octave nearest `reference`, so octave slips don't make the line jump. */
 function nearestOctave(midi: number, reference: number) {
 	return midi + 12 * Math.round((reference - midi) / 12);

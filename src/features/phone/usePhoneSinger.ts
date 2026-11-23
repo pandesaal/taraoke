@@ -32,6 +32,8 @@ export interface PhoneSinger {
 	getTimeMs: () => number;
 	/** Song time being heard now, for drawing the singer's pitch against the notes. */
 	getHeardMs: () => number;
+	/** The octave shift this singer's line is drawn with; the host gets the same one. */
+	getOctaveShift: () => number;
 	micOn: boolean;
 	micStatus: MicStatus;
 	toggleMic: () => void;

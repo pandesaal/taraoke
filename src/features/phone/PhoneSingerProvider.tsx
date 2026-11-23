@@ -19,6 +19,7 @@ import { frequencyToMidi, midiToFrequency } from "../pitch/notes";
 import { usePitch } from "../pitch/usePitch";
 import { createLatencyEstimator } from "../scoring/latency";
 import { notesForLyrics, shiftNotes } from "../scoring/lyricNotes";
+import { createOctaveFollower, nearestNoteMidi } from "../scoring/octave";
 import { createPitchTrail } from "../scoring/pitchTrail";
 import { createScorer } from "../scoring/score";
 import { useLobby, useSingerUpdates } from "../lobby/useLobby";
@@ -37,6 +38,8 @@ const SANG_MS = 1500;
 const STALE_SINGER_MS = 5000;
 // Singing this early for your part already counts (people come in a little early).
 const EARLY_PART_MS = 300;
+// Points kept for the next update at most (a few seconds' worth), in case updates stall.
+const MAX_PENDING_POINTS = 300;
 
 export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 	const { room, me, socket } = useLobby();
@@ -84,6 +87,10 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 	}, [notes, lines, myLines]);
 	const latency = useMemo(() => createLatencyEstimator(notes, DEFAULT_TOTAL_LATENCY_MS), [notes]);
 	const trail = useMemo(() => createPitchTrail(), []);
+	const follower = useMemo(() => createOctaveFollower(), []);
+	// The octave the line is drawn in, and the points not yet sent to the host.
+	const shiftRef = useRef(0);
+	const pendingPoints = useRef<[number, number | null][]>([]);
 
 	const playbackRef = useRef(playback);
 	const micOnRef = useRef(false);
@@ -124,9 +131,12 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		}
 		scorer.reset();
 		trail.clear();
+		follower.reset();
+		shiftRef.current = 0;
+		pendingPoints.current = [];
 		sung.current = { itemId: songItemId, scorer, sangMs: 0, lastTimeMs: 0, midi: null, joined: false, finalSent: false };
 		// attempt is part of the key: a restart resets everything here too.
-	}, [songItemId, attempt, scorer, trail, socket]);
+	}, [songItemId, attempt, scorer, trail, follower, socket]);
 
 	const getTimeMs = useCallback(() => (playbackRef.current ? playbackTimeMs(playbackRef.current) : 0), []);
 	// Loudest level since the last update; singing along counts too (it's hype).
@@ -152,8 +162,12 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 			s.lastTimeMs = timeMs;
 			s.midi = mine ? current : null;
 			s.joined = true;
+			shiftRef.current = follower.update(current, nearestNoteMidi(notes, timeMs));
+			const pending = pendingPoints.current;
+			pending.push([timeMs, s.midi]);
+			if (pending.length > MAX_PENDING_POINTS) pending.splice(0, pending.length - MAX_PENDING_POINTS);
 		},
-		[getTimeMs, latency, trail, scorer],
+		[getTimeMs, latency, trail, scorer, follower, notes],
 	);
 	const mic = usePitch(handlePitch);
 	// Stable functions, unlike the object around them.
@@ -196,6 +210,8 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		const inputMs = micLatency()?.inputMs ?? DEFAULT_INPUT_LATENCY_MS;
 		return getTimeMs() - Math.max(0, latency.totalMs() - inputMs);
 	}, [getTimeMs, micLatency, latency]);
+
+	const getOctaveShift = useCallback(() => shiftRef.current, []);
 
 	const toggleMic = useCallback(() => {
 		if (micOn) {
@@ -242,6 +258,8 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 				sang: s.sangMs >= SANG_MS,
 				micOn: micOnRef.current,
 				level: level.current,
+				points: pendingPoints.current.splice(0),
+				octaveShift: shiftRef.current,
 			});
 			level.current = 0;
 		}, UPDATE_MS);
@@ -296,6 +314,7 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		inLineup,
 		getTimeMs,
 		getHeardMs,
+		getOctaveShift,
 		micOn,
 		micStatus: mic.status,
 		toggleMic,

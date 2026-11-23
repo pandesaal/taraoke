@@ -229,7 +229,7 @@ function SongFinished() {
 
 function SecondScreen({ showVideo }: { showVideo: boolean }) {
 	const { room } = useLobby();
-	const { song, playback, lines, notes, scorer, trail, getTimeMs, getHeardMs, singers } = usePhoneSinger();
+	const { song, playback, lines, notes, scorer, trail, getTimeMs, getHeardMs, getOctaveShift, singers } = usePhoneSinger();
 	const lyricRef = useRef<HTMLParagraphElement>(null);
 	const [currentLine, setCurrentLine] = useState(-1);
 	const [showNext, setShowNext] = useState(false);
@@ -276,7 +276,7 @@ function SecondScreen({ showVideo }: { showVideo: boolean }) {
 				<div className="absolute inset-0 bg-linear-to-b from-ink/60 via-transparent to-ink/80" />
 				{notes.length > 0 && (
 					<div className="absolute inset-x-0 top-1 h-[55%]">
-						<NoteLane notes={notes} scorer={scorer} getTimeMs={getHeardMs} trail={trail} />
+						<NoteLane notes={notes} scorer={scorer} getTimeMs={getHeardMs} trail={trail} octaveShift={getOctaveShift} />
 					</div>
 				)}
 				<div className="absolute inset-x-0 bottom-2 [&_p:first-child]:text-2xl [&_p:last-child]:text-base">
