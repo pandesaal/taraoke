@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { Note } from "./referenceNotes";
+import { createOctaveFollower, type OctaveFollower } from "./octave";
 import type { PitchTrail } from "./pitchTrail";
 import { firstNoteEndingAfter, HIT_SEMITONES, pitchDistance, type Scorer } from "./score";
 
@@ -8,11 +9,9 @@ const PAST_MS = 1500;
 const FUTURE_MS = 4500;
 // Semitones of empty space above and below the song's range.
 const RANGE_PADDING = 3;
-// The line moves to another octave once the singer is more than this many semitones from the note.
-const OCTAVE_HYSTERESIS = 7;
 // Line segments with a longer gap than this between readings are broken.
 const MAX_LINE_GAP_MS = 150;
-// The ball stays up this long after the last reading before hiding.
+// The ball stays up this long after the last reading before hiding (by default).
 const BALL_HOLD_MS = 300;
 // Fraction of the remaining distance the ball moves each animation frame.
 const BALL_EASING = 0.35;
@@ -32,6 +31,8 @@ export interface LaneSinger {
 	id: string;
 	trail: PitchTrail;
 	color: string;
+	/** The octave shift the singer's phone drew with; without it, the lane picks its own. */
+	octaveShift?: () => number;
 }
 
 interface NoteLaneProps {
@@ -41,12 +42,16 @@ interface NoteLaneProps {
 	getTimeMs: () => number;
 	/** This device's singer. */
 	trail?: PitchTrail;
+	/** Octave shift for `trail`; without it, the lane picks its own. */
+	octaveShift?: () => number;
+	/** How long the ball stays up after the last reading; longer where readings arrive late (the host). */
+	ballHoldMs?: number;
 	/** Party singers, read every frame. */
 	singers?: () => readonly LaneSinger[];
 }
 
 /** Karaoke-machine style note bars scrolling past a playhead, with the singer's pitch on top. */
-export function NoteLane({ notes, scorer, getTimeMs, trail, singers }: NoteLaneProps) {
+export function NoteLane({ notes, scorer, getTimeMs, trail, octaveShift, ballHoldMs = BALL_HOLD_MS, singers }: NoteLaneProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 
 	const [low, high] = useMemo(() => {
@@ -65,8 +70,8 @@ export function NoteLane({ notes, scorer, getTimeMs, trail, singers }: NoteLaneP
 		const context = canvas?.getContext("2d");
 		if (!canvas || !context) return;
 		let frame = 0;
-		// Per singer: the octave shift (a multiple of 12) bringing their pitch near the notes, and the ball's position.
-		const lineState = new Map<string, { octaveShift: number; ballY: number | null }>();
+		// Per singer: their own octave follower (when not given a shift) and the ball's position.
+		const lineState = new Map<string, { follower: OctaveFollower; ballY: number | null }>();
 
 		const draw = () => {
 			const ratio = window.devicePixelRatio || 1;
@@ -129,21 +134,18 @@ export function NoteLane({ notes, scorer, getTimeMs, trail, singers }: NoteLaneP
 			context.fillStyle = "rgb(255 255 255 / 0.35)";
 			context.fillRect(playheadX - 1, 0, 2, height);
 
-			const lines: { id: string; trail: PitchTrail; color: string | null }[] = singers
+			const lines: { id: string; trail: PitchTrail; color: string | null; octaveShift?: () => number }[] = singers
 				? [...singers()]
 				: trail
-					? [{ id: "", trail, color: null }]
+					? [{ id: "", trail, color: null, octaveShift }]
 					: [];
 			for (const line of lines) {
 				let state = lineState.get(line.id);
-				if (!state) lineState.set(line.id, (state = { octaveShift: 0, ballY: null }));
+				if (!state) lineState.set(line.id, (state = { follower: createOctaveFollower(), ballY: null }));
 
-				// One octave shift per line, changed only when far from the note, so it doesn't flip.
 				const latest = line.trail.latestSung();
-				const sung = latest && now - latest.timeMs < BALL_HOLD_MS ? latest.midi : null;
-				if (sung !== null && nearest && Math.abs(sung + state.octaveShift - nearest.midi) > OCTAVE_HYSTERESIS) {
-					state.octaveShift = 12 * Math.round((nearest.midi - sung) / 12);
-				}
+				const sung = latest && now - latest.timeMs < ballHoldMs ? latest.midi : null;
+				const shift = line.octaveShift ? line.octaveShift() : state.follower.update(sung, nearest?.midi ?? null);
 
 				context.lineWidth = 3;
 				context.lineCap = "round";
@@ -154,7 +156,7 @@ export function NoteLane({ notes, scorer, getTimeMs, trail, singers }: NoteLaneP
 				for (const point of line.trail.points()) {
 					if (point.timeMs < now - PAST_MS || point.midi === null) continue;
 					const px = x(point.timeMs);
-					const py = y(point.midi + state.octaveShift);
+					const py = y(point.midi + shift);
 					if (point.timeMs - previousTime > MAX_LINE_GAP_MS) context.moveTo(px, py);
 					else context.lineTo(px, py);
 					previousTime = point.timeMs;
@@ -162,7 +164,7 @@ export function NoteLane({ notes, scorer, getTimeMs, trail, singers }: NoteLaneP
 				context.stroke();
 
 				if (sung !== null) {
-					const targetY = y(sung + state.octaveShift);
+					const targetY = y(sung + shift);
 					state.ballY = state.ballY === null ? targetY : state.ballY + (targetY - state.ballY) * BALL_EASING;
 					const inTune = current !== null && pitchDistance(sung, current.midi) <= HIT_SEMITONES;
 					const ball = line.color ?? (inTune ? IN_TUNE : OFF_TUNE);
@@ -182,7 +184,7 @@ export function NoteLane({ notes, scorer, getTimeMs, trail, singers }: NoteLaneP
 		};
 		draw();
 		return () => cancelAnimationFrame(frame);
-	}, [notes, scorer, getTimeMs, trail, singers, low, high]);
+	}, [notes, scorer, getTimeMs, trail, octaveShift, ballHoldMs, singers, low, high]);
 
 	return <canvas ref={canvasRef} aria-hidden className="h-full w-full" />;
 }
