@@ -31,7 +31,7 @@ import { JoinQr } from "../lobby/JoinQr";
 import { PlayerIcon } from "../lobby/ui";
 import { useLobby, useSingerUpdates } from "../lobby/useLobby";
 import { joinUrl } from "../../lib/device";
-import { playbackTimeMs } from "../../lib/serverClock";
+import { playbackTimeMs, serverNow } from "../../lib/serverClock";
 import { onHostCommand, onHostSeek } from "./hostCommands";
 import { addSkip, markPlayed, type Skips } from "../playback/skips";
 import { SongCover } from "../../components/SongCover";
@@ -250,7 +250,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 			socket.emit("playback:report", {
 				status: next,
 				positionMs: getTimeMs(),
-				at: 0,
+				at: serverNow(),
 				rate: speed.current,
 				durationMs: Number.isFinite(duration) ? duration : null,
 				attempt: attempt.current,

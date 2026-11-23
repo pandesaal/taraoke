@@ -21,6 +21,7 @@ import { partySummary } from "../shared/standings.ts";
 import { QUIZ_ROUNDS } from "../shared/quiz.ts";
 import { pickQuizSongs, QuizGame } from "./quiz.ts";
 import { advance, shuffled } from "./queueActions.ts";
+import { stampAt } from "../shared/playbackClock.ts";
 import { warmSongFiles } from "./songs.ts";
 
 type LobbyServer = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -440,8 +441,8 @@ export function attachLobby(io: LobbyServer) {
 			room.state.playback = {
 				status: playback.status,
 				positionMs: Number(playback.positionMs) || 0,
-				// Stamped here, so everyone measures against the same clock.
-				at: Date.now(),
+				// The host's server-clock time, so the trip here doesn't make phones run late.
+				at: stampAt(Number(playback.at), Date.now()),
 				rate: Number(playback.rate) || 1,
 				durationMs: Number.isFinite(playback.durationMs) ? Number(playback.durationMs) : null,
 				attempt,
