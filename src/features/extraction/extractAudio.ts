@@ -2,6 +2,7 @@
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
 import type { ProgressCallback, StereoAudio } from "./types";
+import { COPY_VIDEO_ARGS, videoEncodeArgs } from "../../../shared/videoArgs";
 
 // The FFmpeg core (~30 MB of WASM) is loaded from a CDN on first use.
 const CORE_URL = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
@@ -23,6 +24,13 @@ function getFFmpeg() {
 		throw err;
 	});
 	return ffmpegPromise;
+}
+
+/** Drops the FFmpeg instance, e.g. after a failed decode left it unusable; the next use loads a fresh one. */
+function resetFFmpeg() {
+	const old = ffmpegPromise;
+	ffmpegPromise = null;
+	void old?.then((ffmpeg) => ffmpeg.terminate()).catch(() => {});
 }
 
 async function run(args: string[], onProgress?: ProgressCallback) {
@@ -64,20 +72,47 @@ export async function extractAudio(file: File, onProgress?: ProgressCallback): P
 	}
 }
 
-/** The video without its sound (the stage plays it muted). Same picture: the stream is copied, not re-encoded. */
-export async function muteVideo(file: File, onProgress?: ProgressCallback): Promise<Blob> {
+/** The video's codec name (e.g. "h264"), read from FFmpeg's log, or null if it can't tell. */
+async function probeVideoCodec(ffmpeg: FFmpeg, input: string): Promise<string | null> {
+	let codec: string | null = null;
+	const onLog = ({ message }: { message: string }) => {
+		codec ??= /Video: (\w+)/.exec(message)?.[1] ?? null;
+	};
+	ffmpeg.on("log", onLog);
+	try {
+		// No output file, so this "fails"; the log still describes the input.
+		await ffmpeg.exec(["-hide_banner", "-i", input]);
+	} finally {
+		ffmpeg.off("log", onLog);
+	}
+	return codec;
+}
+
+/** Muted MP4 of the video, with arguments picked from its codec. */
+async function muteWith(file: File, args: (codec: string | null) => string[], onProgress?: ProgressCallback) {
 	const ffmpeg = await getFFmpeg();
-	const ext = /\.(\w+)$/.exec(file.name)?.[1]?.toLowerCase() ?? "mp4";
-	const output = `muted.${ext}`;
+	const output = "muted.mp4";
 	await ffmpeg.writeFile("source", await fetchFile(file));
 	try {
-		const fastStart = ["mp4", "m4v", "mov"].includes(ext) ? ["-movflags", "+faststart"] : [];
-		await run(["-i", "source", "-map", "0:v:0", "-c", "copy", "-an", ...fastStart, output], onProgress);
+		const codec = await probeVideoCodec(ffmpeg, "source");
+		await run(["-i", "source", ...args(codec), output], onProgress);
 		const data = (await ffmpeg.readFile(output)) as Uint8Array;
-		return new Blob([data.slice()], { type: file.type || "video/mp4" });
+		return new Blob([data.slice()], { type: "video/mp4" });
 	} finally {
 		await ffmpeg.deleteFile("source").catch(() => {});
 		await ffmpeg.deleteFile(output).catch(() => {});
+	}
+}
+
+/** The video without its sound (the stage plays it muted), as H.264 MP4: copied if it already is, else re-encoded. */
+export async function muteVideo(file: File, onProgress?: ProgressCallback): Promise<Blob> {
+	try {
+		return await muteWith(file, videoEncodeArgs, onProgress);
+	} catch (err) {
+		// This FFmpeg can't decode some codecs (AV1); `npm run transcode-videos` converts those later.
+		console.warn("Couldn't convert the video to H.264, so it's kept as is:", err);
+		resetFFmpeg();
+		return muteWith(file, () => COPY_VIDEO_ARGS, onProgress);
 	}
 }
 
