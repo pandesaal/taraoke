@@ -95,6 +95,15 @@ export const AUDIO_RANGE = {
 	speed: { min: 0.75, max: 1.25, step: 0.05 },
 } as const;
 
+export const LYRICS_NUDGE = { step: 100, limit: 2000 } as const;
+
+/** The nudge after moving it by `deltaMs`: whole steps, within ±limit. */
+export function nudgeLyrics(currentMs: number, deltaMs: number): number {
+	const { step, limit } = LYRICS_NUDGE;
+	const next = Math.round((currentMs + deltaMs) / step) * step;
+	return Math.min(limit, Math.max(-limit, next));
+}
+
 /** Semitones the song is shifted by: the transpose plus the tuning. */
 export function keyShift(audio: AudioSettings) {
 	return audio.transpose + 12 * Math.log2(audio.tuning / 440);
@@ -127,6 +136,8 @@ export interface RoomState {
 	results: SongResult[];
 	/** Guess the Song, while it's on. The karaoke queue waits meanwhile. */
 	quiz: QuizState | null;
+	/** Live lyrics shift for the song on stage, in ms (positive = later). Back to 0 on every new song. */
+	lyricsNudgeMs: number;
 }
 
 /** What a device needs to rejoin its room after a refresh or a dropped connection. */
@@ -208,6 +219,9 @@ export interface ClientToServerEvents {
 
 	/** Anyone. Key, tuning and speed only change while no song is playing. */
 	"audio:settings": (settings: Partial<AudioSettings>) => void;
+
+	/** Anyone, while a song is on: moves its lyrics by `deltaMs` (positive = later). */
+	"lyrics:nudge": (deltaMs: number) => void;
 
 	/** Anyone: jumps to song time `ms`. Relayed to the host. */
 	"playback:seek": (ms: number) => void;

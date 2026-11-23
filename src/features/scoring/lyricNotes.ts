@@ -37,8 +37,8 @@ export function notesForLyrics(notes: Note[], lines: Line[]): Note[] {
 	});
 }
 
-// A sung line on screen for less than this is a timing mistake, not a line anyone can sing.
-const MIN_LINE_MS = 1000;
+// Sung lines closer than this have broken timestamps. Quicker real lines (a "Yeah" before a verse) stay put.
+const MIN_LINE_MS = 300;
 // Without notes to say when the singing ends, crowded lines at the end get this long each.
 const SPREAD_LINE_MS = 4000;
 

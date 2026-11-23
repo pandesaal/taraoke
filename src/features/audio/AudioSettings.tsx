@@ -1,7 +1,7 @@
 // Volume, key and speed of the backing track. Anyone in the party can change them.
 import { useState, type ReactNode } from "react";
 import { Lock, Minus, Plus } from "lucide-react";
-import { AUDIO_RANGE, DEFAULT_AUDIO, type AudioSettings, type RoomState } from "../../../shared/events";
+import { AUDIO_RANGE, DEFAULT_AUDIO, LYRICS_NUDGE, type AudioSettings, type RoomState } from "../../../shared/events";
 import { useLobby } from "../lobby/useLobby";
 
 type Key = keyof AudioSettings;
@@ -52,6 +52,42 @@ function SliderRow({ name, label, audio, disabled }: { name: Key; label?: string
 					</button>
 				</div>
 			</div>
+		</div>
+	);
+}
+
+/** Moves the current song's lyrics for everyone; not saved, and back to +0.0 s on the next song. */
+function LyricsNudge({ room }: { room: RoomState }) {
+	const { socket } = useLobby();
+	const value = room.lyricsNudgeMs ?? 0;
+	const off = !room.current;
+	const button =
+		"flex-1 cursor-pointer rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold transition hover:bg-white/20 disabled:cursor-default disabled:opacity-30";
+	return (
+		<div className={`flex flex-col gap-2 ${off ? "opacity-50" : ""}`}>
+			<div className="flex items-center gap-3">
+				<button
+					type="button"
+					className={button}
+					disabled={off || value <= -LYRICS_NUDGE.limit}
+					onClick={() => socket.emit("lyrics:nudge", -LYRICS_NUDGE.step)}>
+					Earlier
+				</button>
+				<span className="w-16 text-center text-sm tabular-nums">
+					{value < 0 ? "−" : "+"}
+					{(Math.abs(value) / 1000).toFixed(1)} s
+				</span>
+				<button
+					type="button"
+					className={button}
+					disabled={off || value >= LYRICS_NUDGE.limit}
+					onClick={() => socket.emit("lyrics:nudge", LYRICS_NUDGE.step)}>
+					Later
+				</button>
+			</div>
+			<p className="text-sm text-white/60">
+				{off ? "Works while a song is on." : "Moves the lyrics on every screen, for this song only."}
+			</p>
 		</div>
 	);
 }
@@ -109,6 +145,12 @@ export function AudioSettingsPanel({
 								<Lock size={14} /> Key and speed can change between songs.
 							</p>
 						)}
+					</div>
+				</div>
+				<div className="flex flex-col gap-2">
+					<h2 className="font-sans text-base font-semibold">Lyrics timing (this song)</h2>
+					<div className={card}>
+						<LyricsNudge room={room} />
 					</div>
 				</div>
 			</div>

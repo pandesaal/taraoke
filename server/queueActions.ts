@@ -13,6 +13,7 @@ export function shuffled<T>(items: T[]): T[] {
 /** Stops whatever is on stage and puts the next song from the queue there. */
 export function advance(state: RoomState) {
 	state.current = state.queue.shift() ?? null;
+	state.lyricsNudgeMs = 0;
 	const current = state.current;
 	state.playback = current
 		? { status: "loading", positionMs: 0, at: Date.now(), rate: 1, durationMs: null, attempt: 0, skipped: [] }

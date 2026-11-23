@@ -5,6 +5,7 @@ import {
 	AUDIO_RANGE,
 	DEFAULT_AUDIO,
 	FREE_GUESTS,
+	nudgeLyrics,
 	PREMIUM_GUESTS,
 	REACTIONS,
 	type ClientToServerEvents,
@@ -273,6 +274,7 @@ export function attachLobby(io: LobbyServer) {
 					clipCount: 0,
 					results: [],
 					quiz: null,
+					lyricsNudgeMs: 0,
 				},
 				tokens: new Map(),
 				sockets: new Map(),
@@ -417,6 +419,12 @@ export function attachLobby(io: LobbyServer) {
 			let order = lineup.singers;
 			while (order.join() === lineup.singers.join()) order = shuffled(lineup.singers);
 			lineup.singers = order;
+			broadcast(room);
+		});
+
+		socket.on("lyrics:nudge", (deltaMs) => {
+			if (!room?.state.current || !Number.isFinite(deltaMs)) return;
+			room.state.lyricsNudgeMs = nudgeLyrics(room.state.lyricsNudgeMs ?? 0, Number(deltaMs));
 			broadcast(room);
 		});
 

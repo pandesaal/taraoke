@@ -211,6 +211,11 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	useEffect(() => {
 		speed.current = room.audio.speed;
 	}, [room.audio.speed]);
+	// Read each frame, so a ref keeps the render loop from restarting.
+	const nudge = useRef(room.lyricsNudgeMs ?? 0);
+	useEffect(() => {
+		nudge.current = room.lyricsNudgeMs ?? 0;
+	}, [room.lyricsNudgeMs]);
 	const notes = useMemo(() => shiftNotes(notesForLyrics(song.notes ?? [], lines), shift), [song.notes, lines, shift]);
 	const parts = useParts(lines, room, item.id);
 	const moments = useMemo(() => presetMoments(lines), [lines]);
@@ -531,7 +536,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 
 	const showLyricsAt = useCallback(
 		(clockMs: number) => {
-			const timeMs = clockMs + LYRIC_LEAD_MS;
+			const timeMs = clockMs + LYRIC_LEAD_MS - nudge.current;
 			const line = findCurrentLine(lines, timeMs);
 			if (stageDebug && line !== debugLine.current) {
 				// Anything but the next line means a seek or skip, so its lateness isn't lag.

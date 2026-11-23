@@ -235,12 +235,16 @@ function SecondScreen({ showVideo }: { showVideo: boolean }) {
 	const [showNext, setShowNext] = useState(false);
 	const playing = playback?.status === "playing";
 	const videoRef = useFollowVideo(getTimeMs, playing, showVideo, playback?.rate);
+	const nudge = useRef(room?.lyricsNudgeMs ?? 0);
+	useEffect(() => {
+		nudge.current = room?.lyricsNudgeMs ?? 0;
+	}, [room?.lyricsNudgeMs]);
 
 	// Follow the host's clock for the lyrics.
 	useEffect(() => {
 		let frame = 0;
 		const tick = () => {
-			const lyricMs = getHeardMs() + LYRIC_LEAD_MS;
+			const lyricMs = getHeardMs() + LYRIC_LEAD_MS - nudge.current;
 			const line = findCurrentLine(lines, lyricMs);
 			let shown = line;
 			let next = true;
