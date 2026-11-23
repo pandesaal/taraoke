@@ -20,6 +20,7 @@ import { recordScore } from "./history.ts";
 import { partySummary } from "../shared/standings.ts";
 import { QUIZ_ROUNDS } from "../shared/quiz.ts";
 import { pickQuizSongs, QuizGame } from "./quiz.ts";
+import { advance, shuffled } from "./queueActions.ts";
 
 type LobbyServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type LobbySocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -79,15 +80,6 @@ function guestCount(room: Room) {
 function canChangeLineup(room: Room) {
 	const status = room.state.playback?.status;
 	return room.state.lineup !== null && (status === "loading" || status === "ready");
-}
-
-function shuffled<T>(items: T[]): T[] {
-	const copy = [...items];
-	for (let i = copy.length - 1; i > 0; i--) {
-		const j = Math.floor(Math.random() * (i + 1));
-		[copy[i], copy[j]] = [copy[j], copy[i]];
-	}
-	return copy;
 }
 
 function saveScore(room: Room, userId: string, result: SongResult, playerId: string) {
@@ -252,22 +244,6 @@ export function attachLobby(io: LobbyServer) {
 			return host && room?.sockets.get(host.id);
 		};
 
-		/** Stops whatever is on stage and puts the next song from the queue there. */
-		const advance = (target: Room) => {
-			target.state.current = target.state.queue.shift() ?? null;
-			const current = target.state.current;
-			target.state.playback = current
-				? { status: "loading", positionMs: 0, at: Date.now(), rate: 1, durationMs: null, attempt: 0, skipped: [] }
-				: null;
-			// Everyone who's here is picked to sing; they can opt out before it starts.
-			target.state.lineup = current
-				? {
-						queueItemId: current.id,
-						singers: shuffled(target.state.players.filter((p) => p.role === "singer" && p.connected).map((p) => p.id)),
-					}
-				: null;
-		};
-
 		socket.on("time:ping", (ack) => {
 			if (typeof ack === "function") ack(Date.now());
 		});
@@ -375,7 +351,7 @@ export function attachLobby(io: LobbyServer) {
 				addedBy: player.id,
 			});
 			// Nothing on stage yet: this song goes straight up (after the quiz, if one's on).
-			if (!room.state.current && !room.quiz) advance(room);
+			if (!room.state.current && !room.quiz) advance(room.state);
 			broadcast(room);
 		});
 
@@ -397,7 +373,7 @@ export function attachLobby(io: LobbyServer) {
 
 		socket.on("queue:skip", () => {
 			if (!room || room.quiz) return;
-			advance(room);
+			advance(room.state);
 			broadcast(room);
 		});
 
@@ -531,7 +507,7 @@ export function attachLobby(io: LobbyServer) {
 			room.quiz = undefined;
 			room.state.quiz = null;
 			// Songs queued during the quiz.
-			if (!room.state.current) advance(room);
+			if (!room.state.current) advance(room.state);
 			broadcast(room);
 		});
 
