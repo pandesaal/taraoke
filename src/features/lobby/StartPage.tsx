@@ -4,6 +4,7 @@ import { Navigate, useNavigate } from "react-router";
 import { MicVocal, Monitor, User, type LucideIcon } from "lucide-react";
 import logo from "../../assets/logo.png";
 import { Splash } from "../../components/Splash";
+import { ServerWakingBanner } from "../../components/ServerWakingBanner";
 import { canHost } from "../../lib/device";
 import { PartyOverModal } from "../scores/Standings";
 import { ProfileButton } from "../account/ProfileButton";
@@ -59,6 +60,7 @@ export function StartPage() {
 
 	return (
 		<main className="relative flex min-h-svh flex-col items-center justify-center gap-8 px-4 py-12 text-center">
+			<ServerWakingBanner />
 			<ProfileButton
 				to="/profile"
 				size={36}

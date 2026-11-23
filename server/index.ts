@@ -26,7 +26,8 @@ app.use((_req, res, next) => {
 	res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 	next();
 });
-app.get("/health", (_req, res) => {
+// Also under /api, which the dev server proxies.
+app.get(["/health", "/api/health"], (_req, res) => {
 	res.json({ ok: true });
 });
 

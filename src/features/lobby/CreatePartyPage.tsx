@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { FREE_GUESTS, PREMIUM_GUESTS, type PartyMode } from "../../../shared/events";
 import { BrandHeader } from "../../components/BrandHeader";
 import { Splash } from "../../components/Splash";
+import { ServerWakingBanner } from "../../components/ServerWakingBanner";
 import { primaryButton, secondaryButton } from "../../components/styles";
 import { canHost } from "../../lib/device";
 import { useLobby } from "./useLobby";
@@ -103,6 +104,7 @@ export function CreatePartyPage() {
 
 	return (
 		<div className="min-h-svh">
+			<ServerWakingBanner />
 			<BrandHeader />
 			<main className="mx-auto flex max-w-4xl flex-col gap-8 px-4 py-10 sm:px-6 md:py-14">
 				<h1 className="text-5xl">Create Party</h1>

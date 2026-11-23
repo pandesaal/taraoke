@@ -13,9 +13,8 @@ import { useHypeDetector } from "../highlights/useHypeDetector";
 import { keyShift, type PlaybackStatus, type QueueItem, type RoomState, type SingerUpdate } from "../../../shared/events";
 import { primaryButton, secondaryButton } from "../../components/styles";
 import { mediaGate } from "./mediaGate";
-import { NOTES_VERSION } from "../scoring/referenceNotes";
-import { ensureNotes } from "../extraction/savedSongs";
-import { getSong, toPlayableSong } from "../../songs/library";
+import { takePreparedSong, usePrefetchNext } from "./usePrefetchNext";
+import { toPlayableSong } from "../../songs/library";
 import type { Song } from "../../songs/song";
 import { LyricsDisplay } from "../lyrics/LyricsDisplay";
 import { SongBackground } from "../stage/SongBackground";
@@ -84,6 +83,7 @@ export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement>
 	const { room } = useLobby();
 	// On for the whole party while highlights are, so it's ready for each chorus.
 	const camera = useCamera(Boolean(room?.highlights));
+	usePrefetchNext(room);
 	const item = room?.current ?? null;
 	const [loaded, setLoaded] = useState<{ itemId: string; song: Song } | null>(null);
 	const [failed, setFailed] = useState<{ itemId: string; message: string } | null>(null);
@@ -95,19 +95,11 @@ export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement>
 	useEffect(() => {
 		if (!itemId || !songId) return;
 		let cancelled = false;
-		(async () => {
-			let stored = await getSong(songId);
-			if (stored.notesVersion !== NOTES_VERSION) {
-				// Done here once, so phones never have to.
-				stored = await ensureNotes(stored).catch((err) => {
-					console.error("Couldn't find the song's notes:", err);
-					return stored;
-				});
-			}
-			if (!cancelled) setLoaded({ itemId, song: toPlayableSong(stored) });
-		})().catch((err) => {
-			if (!cancelled) setFailed({ itemId, message: err instanceof Error ? err.message : String(err) });
-		});
+		// Notes are found here once, so phones never have to.
+		takePreparedSong(songId).then(
+			(stored) => !cancelled && setLoaded({ itemId, song: toPlayableSong(stored) }),
+			(err) => !cancelled && setFailed({ itemId, message: err instanceof Error ? err.message : String(err) }),
+		);
 		return () => {
 			cancelled = true;
 		};

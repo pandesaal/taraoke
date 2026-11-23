@@ -4,6 +4,7 @@ import { Navigate, useNavigate, useParams } from "react-router";
 import { Loader2, ScanLine } from "lucide-react";
 import { BrandHeader } from "../../components/BrandHeader";
 import { Splash } from "../../components/Splash";
+import { ServerWakingBanner } from "../../components/ServerWakingBanner";
 import { primaryButton } from "../../components/styles";
 import { FREE_GUESTS, PREMIUM_GUESTS } from "../../../shared/events";
 import { saveName, savedName } from "../../lib/device";
@@ -54,6 +55,7 @@ export function JoinPage() {
 
 	return (
 		<div className="min-h-svh">
+			<ServerWakingBanner />
 			<BrandHeader />
 			<main className="mx-auto flex max-w-md flex-col gap-6 px-6 py-10">
 				<h1 className="text-5xl">Join Party</h1>
