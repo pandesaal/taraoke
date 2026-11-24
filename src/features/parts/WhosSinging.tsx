@@ -84,17 +84,22 @@ export function WhosSinging({ room, canToggle, size = "small" }: WhosSingingProp
 }
 
 /** Who's singing the line on screen: one singer, or everyone for the chorus. */
-export function PartSinger({ part, room }: { part: Part | undefined; room: RoomState }) {
+export function PartSinger({ part, room, size = "normal" }: { part: Part | undefined; room: RoomState; size?: "normal" | "stage" }) {
 	if (!part) return null;
+	const stage = size === "stage";
+	const pill = `flex items-center gap-2 rounded-full bg-ink/70 font-semibold backdrop-blur ${
+		stage ? "px-6 py-2.5 text-2xl md:text-4xl" : "px-4 py-1.5 text-lg"
+	}`;
+	const icon = stage ? 40 : 26;
 	if (part === ALL) {
 		const singers = room.lineup?.singers ?? [];
 		if (singers.length < 2) return null;
 		return (
-			<p className="flex items-center gap-2 rounded-full bg-ink/70 px-4 py-1.5 text-lg font-semibold backdrop-blur">
+			<p className={pill}>
 				<span className="flex -space-x-2">
 					{singers.map((id) => {
 						const player = room.players.find((p) => p.id === id);
-						return player && <PlayerIcon key={id} player={player} size={26} />;
+						return player && <PlayerIcon key={id} player={player} size={icon} />;
 					})}
 				</span>
 				Everyone!
@@ -104,8 +109,8 @@ export function PartSinger({ part, room }: { part: Part | undefined; room: RoomS
 	const player = room.players.find((p) => p.id === part);
 	if (!player) return null;
 	return (
-		<p className="flex items-center gap-2 rounded-full bg-ink/70 px-4 py-1.5 text-lg font-semibold backdrop-blur">
-			<PlayerIcon player={player} size={26} />
+		<p className={pill}>
+			<PlayerIcon player={player} size={icon} />
 			<span style={{ color: player.color }}>{player.name}</span>
 		</p>
 	);

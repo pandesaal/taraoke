@@ -41,6 +41,7 @@ import { SongCover } from "../../components/SongCover";
 import { partySummary, teamScore } from "../../../shared/standings";
 import { useCountUp } from "../scoring/useCountUp";
 import { Leaderboard, TeamMeter } from "../scores/Standings";
+import { scoreboardRows } from "../scores/scoreboard";
 import { useParts } from "../parts/useParts";
 import { ReactionLayer } from "../reactions/ReactionLayer";
 import { PartSinger, WhosSinging } from "../parts/WhosSinging";
@@ -64,8 +65,6 @@ const RESULTS_MS = 12_000;
 const AFTER_REEL_MS = 3000;
 // The scoreboard redraws this often, rather than on every singer update.
 const SCOREBOARD_REFRESH_MS = 250;
-// Singers who haven't sent an update for this long have dropped off the live scoreboard.
-const SINGER_STALE_MS = 5000;
 // The team score counts up this long on the results.
 const REVEAL_MS = 2500;
 // How long to wait for Web Audio to start before asking for a click.
@@ -501,6 +500,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 
 	// Singers with their mic on (or who sang), as of the last scoreboard refresh.
 	const [liveSingers, setLiveSingers] = useState<LiveSinger[]>([]);
+	const [scoreNow, setScoreNow] = useState(0);
 	// For the debug log: singer updates and points since its last stats line, and the last line logged.
 	const debugCounts = useRef({ updates: 0, points: 0 });
 	const debugLine = useRef(-2);
@@ -524,12 +524,8 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	useSingerUpdates(onSinger);
 	useEffect(() => {
 		const timer = window.setInterval(() => {
-			const now = performance.now();
-			setLiveSingers(
-				[...live.current.values()].filter(
-					(s) => (s.micOn || s.sang) && now - s.receivedAt < SINGER_STALE_MS,
-				),
-			);
+			setScoreNow(performance.now());
+			setLiveSingers([...live.current.values()].filter((s) => s.micOn || s.sang));
 		}, SCOREBOARD_REFRESH_MS);
 		return () => window.clearInterval(timer);
 	}, []);
@@ -785,7 +781,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 
 			{started && (
 				<div className="absolute inset-x-0 bottom-[10%] flex flex-col items-center gap-4">
-					{status !== "finished" && <PartSinger part={parts?.[currentLine]} room={room} />}
+					{status !== "finished" && <PartSinger part={parts?.[currentLine]} room={room} size="stage" />}
 					{countdown !== null && (
 						<p
 							key={countdown}
@@ -803,7 +799,7 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 				</div>
 			)}
 
-			{started && status !== "finished" && <LiveScores room={room} singers={liveSingers} />}
+			{started && status !== "finished" && <LiveScores room={room} singers={liveSingers} now={scoreNow} />}
 
 			{photoCountdown !== null && (
 				<div className="absolute top-6 left-1/2 z-10 flex -translate-x-1/2 animate-pop-in items-center gap-4 rounded-3xl bg-ink/80 p-3 pr-6 backdrop-blur">
@@ -932,32 +928,30 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	);
 }
 
-function LiveScores({ room, singers }: { room: RoomState; singers: LiveSinger[] }) {
+function LiveScores({ room, singers, now }: { room: RoomState; singers: LiveSinger[]; now: number }) {
 	if (singers.length === 0) return null;
 	const player = (id: string) => room.players.find((p) => p.id === id);
+	const box = "absolute top-4 right-4 w-[clamp(18rem,26vw,28rem)] rounded-2xl bg-ink/70 p-5 backdrop-blur";
 
 	if (!room.versus) {
 		return (
-			<div className="absolute top-4 right-4 w-64 rounded-2xl bg-ink/70 px-5 py-3 backdrop-blur">
+			<div className={box}>
 				<TeamMeter score={teamScore(singers)} />
 			</div>
 		);
 	}
 
-	const ranked = [...singers].sort((a, b) => b.score - a.score);
 	return (
-		<div className="absolute top-4 right-4 w-56 rounded-2xl bg-ink/70 p-4 backdrop-blur">
-			<p className="mb-2 text-lg font-semibold">Scoreboard</p>
-			<ol className="flex flex-col gap-1.5">
-				{ranked.map((s) => {
+		<div className={box}>
+			<p className="mb-3 text-2xl font-semibold">Scoreboard</p>
+			<ol className="flex flex-col gap-2 text-[clamp(1.25rem,1.8vw,1.75rem)]">
+				{scoreboardRows(singers, now).map((s) => {
 					const who = player(s.playerId);
 					if (!who) return null;
 					return (
-						<li key={s.playerId} className="flex items-center gap-2">
-							<PlayerIcon player={who} size={22} />
-							<span className={`flex-1 truncate ${s.micOn ? "" : "text-white/40"}`}>
-								{who.name}
-							</span>
+						<li key={s.playerId} className={`flex items-center gap-3 ${s.active && s.micOn ? "" : "text-white/40"}`}>
+							<PlayerIcon player={who} size={36} />
+							<span className="flex-1 truncate">{who.name}</span>
 							<span className="font-mono tabular-nums">{s.score}</span>
 						</li>
 					);
