@@ -90,7 +90,7 @@ const HOST_BALL_HOLD_MS = 500;
 type LiveSinger = SingerUpdate & { receivedAt: number };
 
 /** Loads the song on stage (finding its notes first if they're outdated) and plays it. */
-export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement> }) {
+export function HostStage({ containerRef, onStart }: { containerRef?: Ref<HTMLDivElement>; onStart?: () => void }) {
 	const { room } = useLobby();
 	// On for the whole party while highlights are, so it's ready for each chorus.
 	const camera = useCamera(Boolean(room?.highlights));
@@ -124,7 +124,7 @@ export function HostStage({ containerRef }: { containerRef?: Ref<HTMLDivElement>
 			{!room || !item ? (
 				room && <IdleStage room={room} />
 			) : loaded?.itemId === item.id ? (
-				<SongStage key={item.id} item={item} song={loaded.song} room={room} camera={camera.stream} />
+				<SongStage key={item.id} item={item} song={loaded.song} room={room} camera={camera.stream} onStart={onStart} />
 			) : (
 				<div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
 					{error ? (
@@ -170,9 +170,11 @@ interface SongStageProps {
 	room: RoomState;
 	/** Records highlights when there is one. */
 	camera: MediaStream | null;
+	/** Called on the Start click, before the song starts (fullscreen needs a click). */
+	onStart?: () => void;
 }
 
-function SongStage({ item, song, room, camera }: SongStageProps) {
+function SongStage({ item, song, room, camera, onStart }: SongStageProps) {
 	const { socket, session } = useLobby();
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const bgmRef = useRef<HTMLAudioElement>(null);
@@ -913,7 +915,10 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 							) : (
 								<button
 									type="button"
-									onClick={start}
+									onClick={() => {
+										onStart?.();
+										start();
+									}}
 									disabled={status !== "ready"}
 									className={`${primaryButton} px-10 py-3.5 text-xl disabled:cursor-wait`}>
 									{status === "ready" ? (
