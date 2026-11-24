@@ -45,6 +45,8 @@ import { scoreboardRows } from "../scores/scoreboard";
 import { useParts } from "../parts/useParts";
 import { ReactionLayer } from "../reactions/ReactionLayer";
 import { PartSinger, WhosSinging } from "../parts/WhosSinging";
+import { ALL, nextTurn } from "../parts/parts";
+import { NextTurnBanner } from "./NextTurnBanner";
 import { QuizStage } from "../quiz/QuizStage";
 
 // See KaraokeStage for what these do; the host keeps media in sync the same way.
@@ -217,6 +219,12 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 	}, [room.lyricsNudgeMs]);
 	const notes = useMemo(() => shiftNotes(notesForLyrics(song.notes ?? [], lines), shift), [song.notes, lines, shift]);
 	const parts = useParts(lines, room, item.id);
+	// Handoffs are only worth calling out with two or more singers.
+	const turnParts = useMemo(
+		() => (parts && new Set(parts.filter((p) => p && p !== ALL)).size >= 2 ? parts : null),
+		[parts],
+	);
+	const [upNext, setUpNext] = useState<{ part: string; seconds: number } | null>(null);
 	const moments = useMemo(() => presetMoments(lines), [lines]);
 	const leadInMs = useMemo(() => {
 		const first = lines.find(isSung);
@@ -567,9 +575,15 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 			setCurrentLine(shown);
 			setShowNextLine(showNext);
 			setCountdown(count);
+			const turn = turnParts && nextTurn(lines, turnParts, timeMs);
+			const seconds = turn ? Math.ceil(turn.inMs / 1000) : 0;
+			// Same text, same object, so React skips the re-render.
+			setUpNext((prev) =>
+				!turn ? null : prev?.part === turn.part && prev.seconds === seconds ? prev : { part: turn.part, seconds },
+			);
 			setLyricProgress(lyricRef.current, lineProgress(lines, notes, shown, timeMs));
 		},
-		[lines, notes, leadInMs],
+		[lines, notes, leadInMs, turnParts],
 	);
 
 	// Follow the song clock: advance the lyrics and keep the video and music in sync.
@@ -781,7 +795,15 @@ function SongStage({ item, song, room, camera }: SongStageProps) {
 
 			{started && (
 				<div className="absolute inset-x-0 bottom-[10%] flex flex-col items-center gap-4">
-					{status !== "finished" && <PartSinger part={parts?.[currentLine]} room={room} size="stage" />}
+					{status !== "finished" && (
+						<div className="flex flex-wrap items-center justify-center gap-3">
+							{/* Before a turn the banner already names who's coming in. */}
+							{upNext?.part !== parts?.[currentLine] && (
+								<PartSinger part={parts?.[currentLine]} room={room} size="stage" />
+							)}
+							{upNext && <NextTurnBanner part={upNext.part} seconds={upNext.seconds} room={room} />}
+						</div>
+					)}
 					{countdown !== null && (
 						<p
 							key={countdown}

@@ -95,3 +95,22 @@ export function dealParts(lines: LyricLine[], lineup: Pick<Lineup, "singers">): 
 	});
 	return parts;
 }
+
+/** The next change of singer (or the chorus) if it starts within `withinMs`, else null. */
+export function nextTurn(
+	lines: { time: number }[],
+	parts: Part[],
+	timeMs: number,
+	withinMs = 5000,
+): { part: string; inMs: number } | null {
+	let current = -1;
+	while (current + 1 < lines.length && lines[current + 1].time <= timeMs) current++;
+	const now = parts[current] ?? null;
+	for (let i = current + 1; i < lines.length; i++) {
+		const part = parts[i];
+		if (part === null || part === undefined || part === now) continue;
+		const inMs = lines[i].time - timeMs;
+		return inMs <= withinMs ? { part, inMs } : null;
+	}
+	return null;
+}
