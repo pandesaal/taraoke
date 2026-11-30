@@ -1,4 +1,5 @@
 // Accounts, shared by the client and the server. Optional: guests still join parties without one.
+import type { VoiceRange } from "./voice.ts";
 
 export interface Account {
 	id: string;
@@ -15,6 +16,8 @@ export interface Account {
 	favorites: string[];
 	/** Short code (and QR) others can use to send a friend request. */
 	friendCode: string;
+	/** From the range check, or null before it's done. */
+	voiceRange: VoiceRange | null;
 }
 
 /** What anyone can see of an account. */

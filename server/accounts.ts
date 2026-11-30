@@ -9,6 +9,7 @@ import {
 	USERNAME_PATTERN,
 	type Account,
 } from "../shared/accounts.ts";
+import { parseVoiceRange } from "../shared/voice.ts";
 import { recentActivity } from "./history.ts";
 import { deleteObject, getObject, putObject, requireStorage } from "./storage.ts";
 import { linkPlayerToAccount } from "./lobby.ts";
@@ -40,6 +41,7 @@ const userSchema = new mongoose.Schema(
 		favorites: { type: [String], default: [] },
 		googleId: { type: String, index: { unique: true, sparse: true } },
 		friendCode: { type: String, index: { unique: true, sparse: true }, default: newFriendCode },
+		voiceRange: { type: new mongoose.Schema({ lowMidi: Number, highMidi: Number }, { _id: false }), default: null },
 	},
 	{ timestamps: true },
 );
@@ -63,6 +65,7 @@ export function toAccount(user: UserDoc): Account {
 		premium: user.premium ?? false,
 		favorites: user.favorites ?? [],
 		friendCode: user.friendCode ?? "",
+		voiceRange: parseVoiceRange(user.voiceRange),
 	};
 }
 
@@ -182,12 +185,15 @@ accountsRouter.post("/logout", (_req, res) => {
 accountsRouter.patch("/me", express.json(), async (req, res) => {
 	const user = await currentUser(req);
 	if (!user) return fail(res, 401, "Sign in first.");
-	const { displayName, private: isPrivate, avatar } = req.body ?? {};
+	const { displayName, private: isPrivate, avatar, voiceRange } = req.body ?? {};
 	if (typeof displayName === "string" && displayName.trim())
 		user.displayName = displayName.trim().slice(0, DISPLAY_NAME_MAX_LENGTH);
 	if (typeof isPrivate === "boolean") user.private = isPrivate;
 	// A preset or none; photos come through PUT /me/avatar.
 	if (avatar === null || (typeof avatar === "string" && /^preset:[\w#-]{1,40}$/.test(avatar))) user.avatar = avatar;
+	// null clears it; a range that doesn't parse is ignored.
+	if (voiceRange === null) user.set("voiceRange", null);
+	else if (parseVoiceRange(voiceRange)) user.set("voiceRange", parseVoiceRange(voiceRange));
 	await user.save();
 	res.json({ account: toAccount(user) });
 });

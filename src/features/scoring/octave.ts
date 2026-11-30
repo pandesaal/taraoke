@@ -1,6 +1,7 @@
 // Which octave a singer's pitch line is drawn in, so a voice an octave off still lands on the notes.
 import type { Note } from "./referenceNotes";
 import { firstNoteEndingAfter } from "./score";
+import type { VoiceRange } from "../../../shared/voice";
 
 // The line moves to another octave once the singer is more than this many semitones from the note.
 export const OCTAVE_HYSTERESIS = 7;
@@ -41,4 +42,14 @@ export function nearestNoteMidi(notes: Note[], timeMs: number, windowMs = 4500):
 		}
 	}
 	return best;
+}
+
+/** The fixed shift that puts a song's notes in the middle of a singer's range. */
+export function octaveShiftFor(range: VoiceRange, notes: { midi: number }[]): number {
+	if (notes.length === 0) return 0;
+	const sorted = notes.map((n) => n.midi).sort((a, b) => a - b);
+	const mid = sorted.length / 2;
+	const median = sorted.length % 2 ? sorted[Math.floor(mid)] : (sorted[mid - 1] + sorted[mid]) / 2;
+	// `|| 0` turns -0 into 0.
+	return 12 * Math.round((median - (range.lowMidi + range.highMidi) / 2) / 12) || 0;
 }

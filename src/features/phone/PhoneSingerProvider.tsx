@@ -19,7 +19,8 @@ import { frequencyToMidi, midiToFrequency } from "../pitch/notes";
 import { usePitch } from "../pitch/usePitch";
 import { createLatencyEstimator } from "../scoring/latency";
 import { notesForLyrics, shiftNotes } from "../scoring/lyricNotes";
-import { createOctaveFollower, nearestNoteMidi } from "../scoring/octave";
+import { createOctaveFollower, nearestNoteMidi, octaveShiftFor } from "../scoring/octave";
+import { useVoiceRange } from "./useVoiceRange";
 import { createPitchTrail } from "../scoring/pitchTrail";
 import { createScorer } from "../scoring/score";
 import { useLobby, useSingerUpdates } from "../lobby/useLobby";
@@ -88,9 +89,18 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 	const latency = useMemo(() => createLatencyEstimator(notes, DEFAULT_TOTAL_LATENCY_MS), [notes]);
 	const trail = useMemo(() => createPitchTrail(), []);
 	const follower = useMemo(() => createOctaveFollower(), []);
+	// With a known range, the song is drawn in one octave throughout; otherwise it follows the singer.
+	const [range] = useVoiceRange();
+	const fixedShift = useMemo(() => (range ? octaveShiftFor(range, notes) : null), [range, notes]);
 	// The octave the line is drawn in, and the points not yet sent to the host.
 	const shiftRef = useRef(0);
 	const pendingPoints = useRef<[number, number | null][]>([]);
+	// A ref, so the range loading or changing mid-song doesn't reset the score. Before the reset below, which reads it.
+	const fixedShiftRef = useRef(fixedShift);
+	useEffect(() => {
+		fixedShiftRef.current = fixedShift;
+		if (fixedShift !== null) shiftRef.current = fixedShift;
+	}, [fixedShift]);
 
 	const playbackRef = useRef(playback);
 	const micOnRef = useRef(false);
@@ -132,7 +142,7 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 		scorer.reset();
 		trail.clear();
 		follower.reset();
-		shiftRef.current = 0;
+		shiftRef.current = fixedShiftRef.current ?? 0;
 		pendingPoints.current = [];
 		sung.current = { itemId: songItemId, scorer, sangMs: 0, lastTimeMs: 0, midi: null, joined: false, finalSent: false };
 		// attempt is part of the key: a restart resets everything here too.
@@ -162,7 +172,7 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 			s.lastTimeMs = timeMs;
 			s.midi = mine ? current : null;
 			s.joined = true;
-			shiftRef.current = follower.update(current, nearestNoteMidi(notes, timeMs));
+			shiftRef.current = fixedShiftRef.current ?? follower.update(current, nearestNoteMidi(notes, timeMs));
 			const pending = pendingPoints.current;
 			pending.push([timeMs, s.midi]);
 			if (pending.length > MAX_PENDING_POINTS) pending.splice(0, pending.length - MAX_PENDING_POINTS);

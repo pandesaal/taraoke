@@ -1,6 +1,7 @@
 // The signed-in account, provided by <AccountProvider>.
 import { createContext, useContext } from "react";
 import type { Account } from "../../../shared/accounts";
+import type { VoiceRange } from "../../../shared/voice";
 import { SERVER_URL } from "../../lib/serverUrl";
 import { authFetch, saveSessionToken } from "../../lib/session";
 
@@ -10,7 +11,7 @@ export interface AccountState {
 	signUp(username: string, password: string, displayName: string): Promise<void>;
 	signIn(username: string, password: string): Promise<void>;
 	signOut(): Promise<void>;
-	update(changes: { displayName?: string; private?: boolean; avatar?: string | null }): Promise<void>;
+	update(changes: { displayName?: string; private?: boolean; avatar?: string | null; voiceRange?: VoiceRange | null }): Promise<void>;
 	uploadAvatar(image: Blob): Promise<void>;
 	toggleFavorite(songId: string): Promise<void>;
 	/** Demo checkout: turns Premium on or off for this account. */
