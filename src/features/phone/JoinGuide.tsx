@@ -5,13 +5,10 @@ import { Modal } from "../lobby/ui";
 import { RangeCheck } from "./RangeCheck";
 import { useVoiceRange } from "./useVoiceRange";
 import { markJoinGuideSeen } from "./joinGuideSeen";
+import { HOW_TO_PLAY } from "./howToPlay";
 
 
-const CARDS = [
-	"Your phone is your mic. Hold it near your mouth.",
-	"Watch the TV. Your name lights up and your phone buzzes when it's your turn.",
-	"Quick range check: sing your lowest note, then your highest.",
-];
+const CARDS = HOW_TO_PLAY;
 
 export function JoinGuide({ onClose }: { onClose: () => void }) {
 	const [card, setCard] = useState(0);

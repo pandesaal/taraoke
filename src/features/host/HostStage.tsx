@@ -33,6 +33,7 @@ import { createReceivedTrail, type PitchTrail } from "../scoring/pitchTrail";
 import { readUpdatePoints } from "../scoring/singerPoints";
 import { createScorer } from "../scoring/score";
 import { JoinQr } from "../lobby/JoinQr";
+import { HowToPlay } from "./HowToPlay";
 import { PlayerIcon } from "../lobby/ui";
 import { useLobby, useSingerUpdates } from "../lobby/useLobby";
 import { joinUrl } from "../../lib/device";
@@ -150,26 +151,29 @@ function IdleStage({ room }: { room: RoomState }) {
 	const { skip } = useQueue();
 	const next = room.queue[0];
 	return (
-		<div className="flex h-full flex-col items-center justify-center gap-6 p-6 text-center">
-			<div>
-				<h2 className="mt-2 text-4xl md:text-5xl">{room.name}</h2>
-				<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">
-					Scan to join the party
-				</p>
+		<div className="flex h-full flex-col items-center justify-center gap-8 overflow-y-auto p-6 text-center md:flex-row md:gap-12">
+			<div className="flex flex-col items-center gap-6">
+				<div>
+					<h2 className="mt-2 text-4xl md:text-5xl">{room.name}</h2>
+					<p className="text-sm font-semibold tracking-[0.3em] text-orange uppercase">
+						Scan to join the party
+					</p>
+				</div>
+				<JoinQr url={joinUrl(room.pin)} pin={room.pin} size={220} />
+				{next ? (
+					<button type="button" onClick={skip} className={primaryButton}>
+						<Play size={18} fill="currentColor" /> Play next: {next.title}
+					</button>
+				) : (
+					<p className="text-white/60">Add songs from your phone or from Discover to start singing.</p>
+				)}
+				{room.online && (
+					<p className="max-w-md text-sm text-white/60">
+						Online party: everyone hears the song on their own phone, so friends can join from anywhere.
+					</p>
+				)}
 			</div>
-			<JoinQr url={joinUrl(room.pin)} pin={room.pin} size={220} />
-			{next ? (
-				<button type="button" onClick={skip} className={primaryButton}>
-					<Play size={18} fill="currentColor" /> Play next: {next.title}
-				</button>
-			) : (
-				<p className="text-white/60">Add songs from your phone or from Discover to start singing.</p>
-			)}
-			{room.online && (
-				<p className="max-w-md text-sm text-white/60">
-					Online party: everyone hears the song on their own phone, so friends can join from anywhere.
-				</p>
-			)}
+			<HowToPlay size="panel" />
 		</div>
 	);
 }

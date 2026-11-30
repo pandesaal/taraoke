@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation, useNavigate, Link } from "react-router";
 import {
 	Crown,
+	CircleHelp,
 	Disc3,
 	List,
 	ListMusic,
@@ -19,13 +20,15 @@ import {
 	SquarePlus,
 	WifiOff,
 } from "lucide-react";
-import { PREMIUM_GUESTS } from "../../../shared/events";
+import { PREMIUM_GUESTS, type RoomState } from "../../../shared/events";
 import { BrandHeader } from "../../components/BrandHeader";
 import { SongCover } from "../../components/SongCover";
 import { Splash } from "../../components/Splash";
 import { PlaybackProgress, StopSongModal } from "../queue/QueueList";
 import { useQueue } from "../queue/useQueue";
-import { ConfirmModal } from "../lobby/ui";
+import { ConfirmModal, Modal } from "../lobby/ui";
+import { HowToPlay } from "./HowToPlay";
+import { newSingers } from "./joinNotices";
 import { useLobby } from "../lobby/useLobby";
 import { sendHostCommand, sendHostSeek } from "./hostCommands";
 import { ProfileButton } from "../account/ProfileButton";
@@ -38,6 +41,8 @@ import { Tooltip } from "../../components/Tooltip";
 const BASE = "/host/party";
 // How long the "couldn't join, party is full" notice stays up.
 const FULL_NOTICE_MS = 8000;
+// Each "{name} joined!" notice stays up this long.
+const JOIN_NOTICE_MS = 5000;
 // With no mouse or key activity for this long during a song, the header and player bar hide.
 const THEATER_IDLE_MS = 3000;
 
@@ -56,7 +61,12 @@ export function HostParty() {
 	// Name of the last person turned away because the party was full, shown for a moment.
 	const [turnedAway, setTurnedAway] = useState<string | null>(null);
 	// "exit": leave the party for the mode picker. "new": end it to make another.
-	const [confirming, setConfirming] = useState<"exit" | "new" | "restart" | "quiz" | "stop" | null>(null);
+	const [confirming, setConfirming] = useState<"exit" | "new" | "restart" | "quiz" | "stop" | "help" | null>(null);
+	// Names of singers who joined, shown one at a time while no song plays.
+	const [joined, setJoined] = useState<string[]>([]);
+	// Players already here when this screen opened don't get a notice. Null until the room arrives.
+	const [startIds] = useState(() => (room ? new Set(room.players.map((p) => p.id)) : null));
+	const known = useRef<Set<string> | null>(startIds);
 	// Where to go once this device has ended its party.
 	const [exitTo, setExitTo] = useState("/");
 	const onStage = location.pathname === BASE || location.pathname === `${BASE}/`;
@@ -79,6 +89,30 @@ export function HostParty() {
 	useEffect(() => {
 		if (quizOn) navigate(BASE);
 	}, [quizOn, navigate]);
+
+	useEffect(() => {
+		const onState = (state: RoomState) => {
+			const ids = state.players.map((p) => p.id);
+			if (!known.current) {
+				known.current = new Set(ids);
+				return;
+			}
+			const fresh = newSingers(known.current, state.players);
+			ids.forEach((id) => known.current!.add(id));
+			if (fresh.length) setJoined((names) => [...names, ...fresh.map((p) => p.name)]);
+		};
+		socket.on("room:state", onState);
+		return () => {
+			socket.off("room:state", onState);
+		};
+	}, [socket]);
+	// Never over a playing song: they wait for it to end.
+	const songPlaying = room?.playback?.status === "playing";
+	useEffect(() => {
+		if (!joined.length || songPlaying) return;
+		const timer = window.setTimeout(() => setJoined((names) => names.slice(1)), JOIN_NOTICE_MS);
+		return () => window.clearTimeout(timer);
+	}, [joined, songPlaying]);
 
 	useEffect(() => {
 		const onFull = (name: string) => setTurnedAway(name);
@@ -126,6 +160,15 @@ export function HostParty() {
 		<div className={`flex h-svh flex-col ${theater ? "cursor-none" : ""}`}>
 			{!theater && (
 				<BrandHeader homeTo={`${BASE}/discover`}>
+					<Tooltip label="How to play">
+						<button
+							type="button"
+							onClick={() => setConfirming("help")}
+							aria-label="How to play"
+							className={headerLink({ isActive: false })}>
+							<CircleHelp size={22} strokeWidth={2.5} />
+						</button>
+					</Tooltip>
 					<Tooltip label="Songbook">
 						<NavLink to={`${BASE}/discover`} className={headerLink} aria-label="Songbook">
 							<ListMusic size={22} strokeWidth={2.5} />
@@ -181,6 +224,14 @@ export function HostParty() {
 			)}
 
 			<div className="relative min-h-0 flex-1 bg-ink-900">
+				{joined.length > 0 && !songPlaying && (
+					<p
+						key={joined[0]}
+						role="status"
+						className="absolute bottom-4 left-4 z-20 animate-pop-in rounded-2xl bg-ink/90 px-5 py-3 text-lg shadow-lg backdrop-blur">
+						<span className="font-semibold text-sunny">{joined[0]}</span> joined! Check your phone to finish setup.
+					</p>
+				)}
 				{/* Hidden rather than unmounted while another page is open, so the song plays on. */}
 				<div className={`absolute inset-0 ${onStage || fullscreen ? "" : "invisible"}`}>
 					<HostStage
@@ -234,6 +285,11 @@ export function HostParty() {
 					}}
 					onClose={() => setConfirming(null)}
 				/>
+			)}
+			{confirming === "help" && (
+				<Modal title="How to play" onClose={() => setConfirming(null)}>
+					<HowToPlay size="modal" />
+				</Modal>
 			)}
 			{confirming === "stop" && room.current && (
 				<StopSongModal title={room.current.title} onClose={() => setConfirming(null)} />
