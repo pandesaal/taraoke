@@ -1,7 +1,7 @@
 // A Pocket Mic during a party: Discover, Mic (center) and Queue tabs.
 import { useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useMatch } from "react-router";
-import { Camera, ListMusic, Mic, MicOff, Search, Share, SlidersVertical, WifiOff } from "lucide-react";
+import { Camera, CircleHelp, ListMusic, Mic, MicOff, Search, Share, SlidersVertical, WifiOff } from "lucide-react";
 import logo from "../../assets/logo.png";
 import { Splash } from "../../components/Splash";
 import { primaryButton, secondaryButton } from "../../components/styles";
@@ -18,12 +18,16 @@ import { PhoneSingerProvider } from "./PhoneSingerProvider";
 import { usePhoneSinger } from "./usePhoneSinger";
 import { PhoneQuiz } from "../quiz/PhoneQuiz";
 import { RangeCheck } from "./RangeCheck";
+import { JoinGuide } from "./JoinGuide";
+import { joinGuideSeen } from "./joinGuideSeen";
 import { noteName } from "./stableNote";
 import { useVoiceRange } from "./useVoiceRange";
 
 export function PhoneParty() {
 	const { status, room, me, leave } = useLobby();
 	const [leaving, setLeaving] = useState(false);
+	// Shown on this device's first join, and again from the "?".
+	const [guide, setGuide] = useState(() => !joinGuideSeen());
 	const onMicTab = useMatch({ path: "/party", end: true }) !== null;
 
 	if (status === "resuming") return <Splash />;
@@ -50,6 +54,14 @@ export function PhoneParty() {
 							· PIN {room.pin}
 						</p>
 					</div>
+					<button
+						type="button"
+						onClick={() => setGuide(true)}
+						aria-label="How to play"
+						title="How to play"
+						className="cursor-pointer rounded-full p-2 text-orange hover:bg-orange/10">
+						<CircleHelp size={20} />
+					</button>
 					<ProfileButton
 						to="/party/profile"
 						size={26}
@@ -81,6 +93,7 @@ export function PhoneParty() {
 				</div>
 				{!room.quiz && <TabBar />}
 			</div>
+			{guide && <JoinGuide onClose={() => setGuide(false)} />}
 			{leaving && (
 				<ConfirmModal
 					title="Leave the party?"

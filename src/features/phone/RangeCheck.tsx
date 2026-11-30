@@ -13,7 +13,16 @@ type Step = "start" | "low" | "high" | "tooSmall";
 // In the high step, a held note this close to the low one is the singer still on it, not their top.
 const SAME_NOTE = 2;
 
-export function RangeCheck({ onDone, onSkip }: { onDone: (range: VoiceRange) => void; onSkip: () => void }) {
+export function RangeCheck({
+	onDone,
+	onSkip,
+	intro = true,
+}: {
+	onDone: (range: VoiceRange) => void;
+	onSkip: () => void;
+	/** False where the page already says what the check is (the join guide). */
+	intro?: boolean;
+}) {
 	const [step, setStep] = useState<Step>("start");
 	const [low, setLow] = useState<number | null>(null);
 	const stepRef = useRef<Step>("start");
@@ -75,7 +84,7 @@ export function RangeCheck({ onDone, onSkip }: { onDone: (range: VoiceRange) => 
 
 	return (
 		<div className="flex flex-col items-center gap-4 text-center">
-			{step === "start" && <p className="text-white/80">Sing your lowest note, then your highest, so songs sit in your octave.</p>}
+			{step === "start" && intro && <p className="text-white/80">Sing your lowest note, then your highest, so songs sit in your octave.</p>}
 			{step === "low" && <p className="text-xl">Sing your lowest comfortable note… and hold it.</p>}
 			{step === "high" && (
 				<>
