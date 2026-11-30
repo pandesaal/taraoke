@@ -1,8 +1,9 @@
 // Volume, key and speed of the backing track. Anyone in the party can change them.
 import { useState, type ReactNode } from "react";
 import { Lock, Minus, Plus } from "lucide-react";
-import { AUDIO_RANGE, DEFAULT_AUDIO, LYRICS_NUDGE, type AudioSettings, type RoomState } from "../../../shared/events";
+import { AUDIO_RANGE, DEFAULT_AUDIO, DEFAULT_HOST_OUTPUT_MS, LYRICS_NUDGE, type AudioSettings, type RoomState } from "../../../shared/events";
 import { useLobby } from "../lobby/useLobby";
+import { CalibrationModal } from "../host/CalibrationModal";
 
 type Key = keyof AudioSettings;
 
@@ -122,6 +123,23 @@ export function KeyStepper({ room }: { room: RoomState }) {
 	);
 }
 
+/** Host only: the speakers' measured delay, and the tap-along to measure it again. */
+function SpeakerDelay({ room }: { room: RoomState }) {
+	const [calibrating, setCalibrating] = useState(false);
+	return (
+		<div className="flex flex-wrap items-center justify-between gap-3">
+			<span>Speaker delay: {room.hostOutputMs ?? DEFAULT_HOST_OUTPUT_MS} ms</span>
+			<button
+				type="button"
+				onClick={() => setCalibrating(true)}
+				className="cursor-pointer rounded-full bg-white/10 px-4 py-1.5 text-sm font-semibold transition hover:bg-white/20">
+				Calibrate
+			</button>
+			{calibrating && <CalibrationModal onClose={() => setCalibrating(false)} />}
+		</div>
+	);
+}
+
 export function AudioSettingsPanel({
 	room,
 	canSetVolume = true,
@@ -133,7 +151,7 @@ export function AudioSettingsPanel({
 	/** More controls for the Volume card, like this phone's own volume. */
 	extra?: ReactNode;
 }) {
-	const { socket } = useLobby();
+	const { socket, me } = useLobby();
 	const status = room.playback?.status;
 	// Changing the key or speed mid-song would throw everyone's score off.
 	const locked = status === "playing" || status === "paused";
@@ -183,6 +201,14 @@ export function AudioSettingsPanel({
 						<LyricsNudge room={room} />
 					</div>
 				</div>
+				{me?.role === "host" && (
+					<div className="flex flex-col gap-2">
+						<h2 className="font-sans text-base font-semibold">Speakers</h2>
+						<div className={card}>
+							<SpeakerDelay room={room} />
+						</div>
+					</div>
+				)}
 			</div>
 		</section>
 	);

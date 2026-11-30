@@ -10,7 +10,7 @@ import { trackUpload, usePendingUploads } from "../highlights/uploads";
 import { presetMoments } from "../highlights/moments";
 import { useMomentRecorder } from "../highlights/useMomentRecorder";
 import { useHypeDetector } from "../highlights/useHypeDetector";
-import { keyShift, type PlaybackStatus, type QueueItem, type RoomState, type SingerUpdate } from "../../../shared/events";
+import { DEFAULT_HOST_OUTPUT_MS, keyShift, type PlaybackStatus, type QueueItem, type RoomState, type SingerUpdate } from "../../../shared/events";
 import { primaryButton, secondaryButton } from "../../components/styles";
 import { mediaGate } from "./mediaGate";
 import { takePreparedSong, usePrefetchNext } from "./usePrefetchNext";
@@ -233,6 +233,12 @@ function SongStage({ item, song, room, camera, onStart }: SongStageProps) {
 	useEffect(() => {
 		nudge.current = room.lyricsNudgeMs ?? 0;
 	}, [room.lyricsNudgeMs]);
+	// The speakers' delay: lyrics and notes follow what the room hears, not what's been sent to the speakers.
+	const outputMs = useRef(room.hostOutputMs ?? DEFAULT_HOST_OUTPUT_MS);
+	useEffect(() => {
+		outputMs.current = room.hostOutputMs ?? DEFAULT_HOST_OUTPUT_MS;
+	}, [room.hostOutputMs]);
+	const getHeardMs = useCallback(() => getTimeMs() - outputMs.current, [getTimeMs]);
 	const notes = useMemo(() => shiftNotes(notesForLyrics(song.notes ?? [], lines), shift), [song.notes, lines, shift]);
 	const parts = useParts(lines, room, item.id);
 	// Handoffs are only worth calling out with two or more singers.
@@ -556,7 +562,7 @@ function SongStage({ item, song, room, camera, onStart }: SongStageProps) {
 
 	const showLyricsAt = useCallback(
 		(clockMs: number) => {
-			const timeMs = clockMs + LYRIC_LEAD_MS - nudge.current;
+			const timeMs = clockMs - outputMs.current + LYRIC_LEAD_MS - nudge.current;
 			const line = findCurrentLine(lines, timeMs);
 			if (stageDebug && line !== debugLine.current) {
 				// Anything but the next line means a seek or skip, so its lateness isn't lag.
@@ -802,7 +808,7 @@ function SongStage({ item, song, room, camera, onStart }: SongStageProps) {
 					<NoteLane
 							notes={notes}
 							scorer={scorer}
-							getTimeMs={getTimeMs}
+							getTimeMs={getHeardMs}
 							singers={laneSingers}
 							ballHoldMs={HOST_BALL_HOLD_MS}
 						/>

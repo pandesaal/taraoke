@@ -29,6 +29,8 @@ import { useQueue } from "../queue/useQueue";
 import { ConfirmModal, Modal } from "../lobby/ui";
 import { HowToPlay } from "./HowToPlay";
 import { newSingers } from "./joinNotices";
+import { CalibrationModal } from "./CalibrationModal";
+import { calibrationDue, savedHostOutputMs } from "./calibration";
 import { useLobby } from "../lobby/useLobby";
 import { sendHostCommand, sendHostSeek } from "./hostCommands";
 import { ProfileButton } from "../account/ProfileButton";
@@ -62,6 +64,8 @@ export function HostParty() {
 	const [turnedAway, setTurnedAway] = useState<string | null>(null);
 	// "exit": leave the party for the mode picker. "new": end it to make another.
 	const [confirming, setConfirming] = useState<"exit" | "new" | "restart" | "quiz" | "stop" | "help" | null>(null);
+	// Offered once per device, the first time it hosts.
+	const [calibrating, setCalibrating] = useState(calibrationDue);
 	// Names of singers who joined, shown one at a time while no song plays.
 	const [joined, setJoined] = useState<string[]>([]);
 	// Players already here when this screen opened don't get a notice. Null until the room arrives.
@@ -106,6 +110,13 @@ export function HostParty() {
 			socket.off("room:state", onState);
 		};
 	}, [socket]);
+	// The party starts at the default delay; this device's calibration replaces it.
+	const isHost = me?.role === "host";
+	useEffect(() => {
+		const saved = savedHostOutputMs();
+		if (hasRoom && isHost && saved !== null) socket.emit("room:settings", { hostOutputMs: saved });
+	}, [hasRoom, isHost, socket]);
+
 	// Never over a playing song: they wait for it to end.
 	const songPlaying = room?.playback?.status === "playing";
 	useEffect(() => {
@@ -286,6 +297,7 @@ export function HostParty() {
 					onClose={() => setConfirming(null)}
 				/>
 			)}
+			{calibrating && <CalibrationModal onClose={() => setCalibrating(false)} />}
 			{confirming === "help" && (
 				<Modal title="How to play" onClose={() => setConfirming(null)}>
 					<HowToPlay size="modal" />

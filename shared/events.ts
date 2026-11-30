@@ -138,7 +138,14 @@ export interface RoomState {
 	quiz: QuizState | null;
 	/** Live lyrics shift for the song on stage, in ms (positive = later). Back to 0 on every new song. */
 	lyricsNudgeMs: number;
+	/** How far the host's speakers lag the song, in ms, from the host's calibration (0 to HOST_OUTPUT_LIMIT_MS). */
+	hostOutputMs: number;
 }
+
+/** The most speaker delay the host can set, in ms. */
+export const HOST_OUTPUT_LIMIT_MS = 500;
+/** The speaker delay before the host calibrates, in ms. */
+export const DEFAULT_HOST_OUTPUT_MS = 60;
 
 /** What a device needs to rejoin its room after a refresh or a dropped connection. */
 export interface Session {
@@ -202,7 +209,7 @@ export interface ClientToServerEvents {
 	"room:resume": (session: Session, ack: (result: JoinResult) => void) => void;
 	"room:leave": () => void;
 	/** Host only. */
-	"room:settings": (settings: { name?: string; versus?: boolean; highlights?: boolean }) => void;
+	"room:settings": (settings: { name?: string; versus?: boolean; highlights?: boolean; hostOutputMs?: number }) => void;
 	"room:kick": (playerId: string) => void;
 	"room:end": () => void;
 

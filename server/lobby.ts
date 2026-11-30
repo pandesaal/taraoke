@@ -4,7 +4,9 @@ import type { Server, Socket } from "socket.io";
 import {
 	AUDIO_RANGE,
 	DEFAULT_AUDIO,
+	DEFAULT_HOST_OUTPUT_MS,
 	FREE_GUESTS,
+	HOST_OUTPUT_LIMIT_MS,
 	nudgeLyrics,
 	PREMIUM_GUESTS,
 	REACTIONS,
@@ -275,6 +277,7 @@ export function attachLobby(io: LobbyServer) {
 					results: [],
 					quiz: null,
 					lyricsNudgeMs: 0,
+					hostOutputMs: DEFAULT_HOST_OUTPUT_MS,
 				},
 				tokens: new Map(),
 				sockets: new Map(),
@@ -325,6 +328,9 @@ export function attachLobby(io: LobbyServer) {
 			if (settings?.name !== undefined) room.state.name = cleanName(settings.name, room.state.name);
 			if (typeof settings?.versus === "boolean") room.state.versus = settings.versus;
 			if (typeof settings?.highlights === "boolean") room.state.highlights = settings.highlights;
+			const outputMs = Number(settings?.hostOutputMs);
+			if (settings?.hostOutputMs !== undefined && Number.isFinite(outputMs))
+				room.state.hostOutputMs = Math.round(Math.min(HOST_OUTPUT_LIMIT_MS, Math.max(0, outputMs)));
 			broadcast(room);
 			const hostAccountId = player?.account?.id;
 			if (hostAccountId) notify({ type: "party", pin: room.state.pin, hostAccountId });

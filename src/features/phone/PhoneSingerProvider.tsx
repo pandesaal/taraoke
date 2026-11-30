@@ -7,7 +7,7 @@ import {
 	useState,
 	type ReactNode,
 } from "react";
-import { keyShift, type SingerUpdate } from "../../../shared/events";
+import { DEFAULT_HOST_OUTPUT_MS, keyShift, type SingerUpdate } from "../../../shared/events";
 import { playbackTimeMs } from "../../lib/serverClock";
 import { getSong, toPlayableSong } from "../../songs/library";
 import type { Song } from "../../songs/song";
@@ -32,8 +32,6 @@ const UPDATE_MS = 100;
 // Assumed until the mic reports its own: the host's speakers plus this phone's mic.
 const DEFAULT_TOTAL_LATENCY_MS = 150;
 const DEFAULT_INPUT_LATENCY_MS = 40;
-// The host's speakers, which this phone can't measure.
-const HOST_OUTPUT_LATENCY_MS = 60;
 // Singing for at least this long counts as having sung the song.
 const SANG_MS = 1500;
 const STALE_SINGER_MS = 5000;
@@ -203,6 +201,8 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 
 	// Online, the song comes out of this phone; otherwise out of the host's speakers.
 	const online = room?.online === true;
+	// The host's calibrated speaker delay.
+	const hostOutputMs = room?.hostOutputMs ?? DEFAULT_HOST_OUTPUT_MS;
 	const { audioRef, deviceVolume, setDeviceVolume, blocked: audioBlocked, unlock: unlockAudio } = usePhoneAudio({
 		enabled: online && Boolean(song?.bgmSrc),
 		playback,
@@ -213,8 +213,8 @@ export function PhoneSingerProvider({ children }: { children: ReactNode }) {
 
 	useEffect(() => {
 		const reported = mic.status === "listening" ? micLatency() : null;
-		if (reported) latency.setReported(reported.inputMs + (online ? reported.outputMs : HOST_OUTPUT_LATENCY_MS));
-	}, [mic.status, micLatency, latency, online]);
+		if (reported) latency.setReported(reported.inputMs + (online ? reported.outputMs : hostOutputMs));
+	}, [mic.status, micLatency, latency, online, hostOutputMs]);
 
 	const getHeardMs = useCallback(() => {
 		const inputMs = micLatency()?.inputMs ?? DEFAULT_INPUT_LATENCY_MS;
