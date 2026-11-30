@@ -17,6 +17,9 @@ import { ProfileButton } from "../account/ProfileButton";
 import { PhoneSingerProvider } from "./PhoneSingerProvider";
 import { usePhoneSinger } from "./usePhoneSinger";
 import { PhoneQuiz } from "../quiz/PhoneQuiz";
+import { RangeCheck } from "./RangeCheck";
+import { noteName } from "./stableNote";
+import { useVoiceRange } from "./useVoiceRange";
 
 export function PhoneParty() {
 	const { status, room, me, leave } = useLobby();
@@ -129,7 +132,43 @@ export function PhoneAudio() {
 				canSetVolume={!room.online}
 				extra={room.online && <MyVolume value={deviceVolume} onChange={setDeviceVolume} />}
 			/>
+			<MyVoiceRange />
 		</main>
+	);
+}
+
+/** The singer's range from the range check, with a redo and a clear. */
+function MyVoiceRange() {
+	const [range, setRange] = useVoiceRange();
+	const [checking, setChecking] = useState(false);
+	return (
+		<section className="mt-4 flex flex-col gap-3 rounded-2xl bg-ink-700 p-5">
+			<h2 className="text-2xl">My voice range</h2>
+			<p className="text-white/80">
+				{range ? `${noteName(range.lowMidi)} to ${noteName(range.highMidi)}` : "Not checked yet. Songs follow your octave as you sing."}
+			</p>
+			<div className="flex flex-wrap gap-3">
+				<button type="button" onClick={() => setChecking(true)} className={primaryButton}>
+					{range ? "Redo range check" : "Do the range check"}
+				</button>
+				{range && (
+					<button type="button" onClick={() => setRange(null)} className={secondaryButton}>
+						Clear
+					</button>
+				)}
+			</div>
+			{checking && (
+				<Modal title="Range check" onClose={() => setChecking(false)}>
+					<RangeCheck
+						onDone={(found) => {
+							setRange(found);
+							setChecking(false);
+						}}
+						onSkip={() => setChecking(false)}
+					/>
+				</Modal>
+			)}
+		</section>
 	);
 }
 

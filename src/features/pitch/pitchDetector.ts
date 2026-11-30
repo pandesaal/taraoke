@@ -73,6 +73,8 @@ export async function startPitchDetector(onReading: PitchListener): Promise<Pitc
 	const downsampled = new Float32Array(WINDOW_LENGTH);
 
 	let frame = 0;
+	// stop() can be called from inside onReading, before the next frame is asked for.
+	let stopped = false;
 	const tick = () => {
 		analyser.getFloatTimeDomainData(buffer);
 		const volume = rms(recent);
@@ -84,7 +86,7 @@ export async function startPitchDetector(onReading: PitchListener): Promise<Pitc
 			if (frequency) reading = frequencyToNote(frequency);
 		}
 		onReading(reading, volume);
-		frame = requestAnimationFrame(tick);
+		if (!stopped) frame = requestAnimationFrame(tick);
 	};
 	tick();
 
@@ -96,6 +98,7 @@ export async function startPitchDetector(onReading: PitchListener): Promise<Pitc
 		inputLatencyMs: inputLatencyS * 1000,
 		outputLatencyMs: outputLatencyS * 1000,
 		stop() {
+			stopped = true;
 			cancelAnimationFrame(frame);
 			stream.getTracks().forEach((track) => track.stop());
 			void context.close();
