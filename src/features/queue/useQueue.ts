@@ -21,6 +21,8 @@ export interface Queue {
 	move(queueItemId: string, toIndex: number): void;
 	/** Ends the current song and puts the next one up. */
 	skip(): void;
+	/** Ends the current song and leaves the queue as it is. */
+	stop(): void;
 }
 
 export function useQueue(): Queue {
@@ -38,5 +40,6 @@ export function useQueue(): Queue {
 		remove: (id) => socket.emit("queue:remove", id),
 		move: (id, toIndex) => socket.emit("queue:move", id, toIndex),
 		skip: () => socket.emit("queue:skip"),
+		stop: () => socket.emit("queue:stop"),
 	};
 }

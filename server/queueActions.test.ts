@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { advance } from "./queueActions.ts";
+import { advance, stopCurrent } from "./queueActions.ts";
 import { DEFAULT_AUDIO, type RoomState } from "../shared/events.ts";
 
 const item = (id: string) => ({ id, songId: `s-${id}`, title: id, artist: "", addedBy: "p1" });
@@ -34,5 +34,25 @@ describe("advance", () => {
 		const state = room({ queue: [item("x")], lyricsNudgeMs: 300 });
 		advance(state);
 		expect(state.lyricsNudgeMs).toBe(0);
+	});
+});
+
+describe("stopCurrent", () => {
+	for (const status of ["loading", "ready", "playing", "finished"] as const)
+		test(`stops from ${status}`, () => {
+			const state = room({ queue: [item("y")], lyricsNudgeMs: 200 });
+			advance(state);
+			state.playback!.status = status;
+			stopCurrent(state);
+			expect(state.current).toBeNull();
+			expect(state.playback).toBeNull();
+			expect(state.lineup).toBeNull();
+			expect(state.lyricsNudgeMs).toBe(0);
+			expect(state.queue).toEqual([]);
+		});
+	test("leaves the queue alone", () => {
+		const state = room({ current: item("x"), queue: [item("y")] });
+		stopCurrent(state);
+		expect(state.queue.map((q) => q.id)).toEqual(["y"]);
 	});
 });

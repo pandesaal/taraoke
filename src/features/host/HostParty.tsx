@@ -15,6 +15,7 @@ import {
 	SkipBack,
 	SkipForward,
 	SlidersVertical,
+	Square,
 	SquarePlus,
 	WifiOff,
 } from "lucide-react";
@@ -22,7 +23,7 @@ import { PREMIUM_GUESTS } from "../../../shared/events";
 import { BrandHeader } from "../../components/BrandHeader";
 import { SongCover } from "../../components/SongCover";
 import { Splash } from "../../components/Splash";
-import { PlaybackProgress } from "../queue/QueueList";
+import { PlaybackProgress, StopSongModal } from "../queue/QueueList";
 import { useQueue } from "../queue/useQueue";
 import { ConfirmModal } from "../lobby/ui";
 import { useLobby } from "../lobby/useLobby";
@@ -55,7 +56,7 @@ export function HostParty() {
 	// Name of the last person turned away because the party was full, shown for a moment.
 	const [turnedAway, setTurnedAway] = useState<string | null>(null);
 	// "exit": leave the party for the mode picker. "new": end it to make another.
-	const [confirming, setConfirming] = useState<"exit" | "new" | "restart" | "quiz" | null>(null);
+	const [confirming, setConfirming] = useState<"exit" | "new" | "restart" | "quiz" | "stop" | null>(null);
 	// Where to go once this device has ended its party.
 	const [exitTo, setExitTo] = useState("/");
 	const onStage = location.pathname === BASE || location.pathname === `${BASE}/`;
@@ -201,6 +202,7 @@ export function HostParty() {
 					fullscreen={fullscreen}
 					onFullscreen={toggleFullscreen}
 					onCommand={(c) => (c === "restart" ? setConfirming("restart") : sendHostCommand(c))}
+					onStop={() => setConfirming("stop")}
 				/>
 			)}
 
@@ -233,6 +235,9 @@ export function HostParty() {
 					onClose={() => setConfirming(null)}
 				/>
 			)}
+			{confirming === "stop" && room.current && (
+				<StopSongModal title={room.current.title} onClose={() => setConfirming(null)} />
+			)}
 			{confirming === "new" && (
 				<ConfirmModal
 					title="Make a new party?"
@@ -250,19 +255,23 @@ function PlayerBar({
 	fullscreen,
 	onFullscreen,
 	onCommand,
+	onStop,
 }: {
 	fullscreen: boolean;
 	onFullscreen: () => void;
 	onCommand: (command: "play" | "pause" | "restart") => void;
+	/** Asks before stopping the song (the queue stays). */
+	onStop: () => void;
 }) {
 	const { room } = useLobby();
-	const { current: onStage, skip } = useQueue();
+	const { current: onStage, items, skip } = useQueue();
+	const queued = items.length > 0;
 	// The song on stage waits during Guess the Song.
 	const current = room?.quiz ? null : onStage;
 	const playing = room?.playback?.status === "playing";
 	const icon =
 		"flex size-10 cursor-pointer items-center justify-center rounded-full transition hover:bg-white/15 disabled:cursor-default disabled:opacity-40";
-	// Restart and skip, either side of the play button.
+	// Restart, stop and skip, around the play button.
 	const control =
 		"flex size-8 cursor-pointer items-center justify-center rounded-full transition hover:bg-white/15 disabled:cursor-default disabled:opacity-40";
 
@@ -311,16 +320,23 @@ function PlayerBar({
 								)}
 							</button>
 						</Tooltip>
-						<Tooltip label="Skip to the next song" side="top">
-							<button
-								type="button"
-								onClick={skip}
-								disabled={!current}
-								aria-label="Skip to the next song"
-								className={control}>
-								<SkipForward size={18} fill="currentColor" />
+						<Tooltip label="Stop song" side="top">
+							<button type="button" onClick={onStop} disabled={!current} aria-label="Stop song" className={control}>
+								<Square size={15} fill="currentColor" />
 							</button>
 						</Tooltip>
+						{queued && (
+							<Tooltip label="Skip to the next song" side="top">
+								<button
+									type="button"
+									onClick={skip}
+									disabled={Boolean(room?.quiz)}
+									aria-label="Skip to the next song"
+									className={control}>
+									<SkipForward size={18} fill="currentColor" />
+								</button>
+							</Tooltip>
+						)}
 					</div>
 					<PlaybackProgress playback={room?.playback ?? null} onSeek={sendHostSeek} className="w-full max-w-md" />
 				</div>

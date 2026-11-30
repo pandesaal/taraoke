@@ -1,11 +1,12 @@
 // The party queue: what's singing now and what's up next.
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Ellipsis, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Ellipsis, Trash2 } from "lucide-react";
 import type { Playback, QueueItem, RoomState } from "../../../shared/events";
 import { SongCover } from "../../components/SongCover";
 import { playbackTimeMs } from "../../lib/serverClock";
 import { formatTime } from "../../lib/format";
 import { useLobby } from "../lobby/useLobby";
+import { ConfirmModal } from "../lobby/ui";
 import { useQueue } from "./useQueue";
 
 // Arrow keys on the bar jump this far.
@@ -109,11 +110,31 @@ export function PlaybackProgress({
 	);
 }
 
+/** Asks before stopping the song on stage; the queue stays. */
+export function StopSongModal({ title, onClose }: { title: string; onClose: () => void }) {
+	const { stop } = useQueue();
+	return (
+		<ConfirmModal
+			title="Stop this song?"
+			message={<>"{title}" stops for everyone. The queue stays as it is.</>}
+			confirmLabel="Stop song"
+			onConfirm={() => {
+				onClose();
+				stop();
+			}}
+			onClose={onClose}
+		/>
+	);
+}
+
 /** "Currently singing…" banner. */
 export function NowSinging({ room }: { room: RoomState }) {
 	const { skip } = useQueue();
 	const { socket } = useLobby();
+	const [stopping, setStopping] = useState(false);
 	if (!room.current) return null;
+	const button =
+		"cursor-pointer rounded-full bg-white/20 px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-white/30";
 	return (
 		<div className="relative rounded-b-3xl bg-brand px-6 pt-8 pb-5 shadow-lg shadow-pink/20 sm:rounded-3xl">
 			<p className="text-sm text-white/90">Currently singing…</p>
@@ -129,14 +150,17 @@ export function NowSinging({ room }: { room: RoomState }) {
 				</div>
 			</div>
 			<PlaybackProgress playback={room.playback} onSeek={(ms) => socket.emit("playback:seek", ms)} className="mt-3" />
-			<button
-				type="button"
-				onClick={skip}
-				aria-label="Skip this song"
-				title="Skip"
-				className="absolute top-3 right-3 flex size-9 cursor-pointer items-center justify-center rounded-full bg-flame/90 text-white transition hover:bg-flame">
-				<X size={18} strokeWidth={2.5} />
-			</button>
+			<div className="mt-4 flex flex-wrap gap-2">
+				<button type="button" onClick={() => setStopping(true)} className={button}>
+					Stop song
+				</button>
+				{room.queue.length > 0 && (
+					<button type="button" onClick={skip} className={button}>
+						Skip
+					</button>
+				)}
+			</div>
+			{stopping && <StopSongModal title={room.current.title} onClose={() => setStopping(false)} />}
 		</div>
 	);
 }

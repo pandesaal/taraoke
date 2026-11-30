@@ -211,6 +211,8 @@ export interface ClientToServerEvents {
 	"queue:move": (queueItemId: string, toIndex: number) => void;
 	/** Ends the current song (if any) and puts the next one on stage. */
 	"queue:skip": () => void;
+	/** Anyone: ends the song on stage without playing the next one. */
+	"queue:stop": () => void;
 
 	/** Anyone, before the song starts: adds a singer to the lineup, or takes them out. */
 	"lineup:toggle": (playerId: string) => void;

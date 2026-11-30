@@ -26,3 +26,11 @@ export function advance(state: RoomState) {
 			}
 		: null;
 }
+
+/** Ends the song on stage without playing the next one; the queue stays as it is. */
+export function stopCurrent(state: RoomState) {
+	state.current = null;
+	state.playback = null;
+	state.lineup = null;
+	state.lyricsNudgeMs = 0;
+}

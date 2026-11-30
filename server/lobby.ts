@@ -21,7 +21,7 @@ import { recordScore } from "./history.ts";
 import { partySummary } from "../shared/standings.ts";
 import { QUIZ_ROUNDS } from "../shared/quiz.ts";
 import { pickQuizSongs, QuizGame } from "./quiz.ts";
-import { advance, shuffled } from "./queueActions.ts";
+import { advance, shuffled, stopCurrent } from "./queueActions.ts";
 import { stampAt } from "../shared/playbackClock.ts";
 import { warmSongFiles } from "./songs.ts";
 
@@ -379,6 +379,12 @@ export function attachLobby(io: LobbyServer) {
 		socket.on("queue:skip", () => {
 			if (!room || room.quiz) return;
 			advance(room.state);
+			broadcast(room);
+		});
+
+		socket.on("queue:stop", () => {
+			if (!room || room.quiz) return;
+			stopCurrent(room.state);
 			broadcast(room);
 		});
 

@@ -25,6 +25,7 @@ import { findCurrentLine, LYRIC_LEAD_MS, useLyrics } from "../lyrics/useLyrics";
 import { midiToFrequency } from "../pitch/notes";
 import { applyBgmEffects, bgmNeedsUnlock, unlockBgm } from "../playback/bgmEffects";
 import { KeyStepper } from "../audio/AudioSettings";
+import { useQueue } from "../queue/useQueue";
 import { useSongClock } from "../playback/useSongClock";
 import { isSung, lineProgress, notesForLyrics, shiftNotes } from "../scoring/lyricNotes";
 import { NoteLane, type LaneSinger } from "../scoring/NoteLane";
@@ -144,8 +145,10 @@ export function HostStage({ containerRef, onStart }: { containerRef?: Ref<HTMLDi
 	);
 }
 
-/** Nothing on stage: invite people to join and queue songs. */
+/** Nothing on stage: invite people to join and queue songs (or start the next one, after a Stop). */
 function IdleStage({ room }: { room: RoomState }) {
+	const { skip } = useQueue();
+	const next = room.queue[0];
 	return (
 		<div className="flex h-full flex-col items-center justify-center gap-6 p-6 text-center">
 			<div>
@@ -155,7 +158,13 @@ function IdleStage({ room }: { room: RoomState }) {
 				</p>
 			</div>
 			<JoinQr url={joinUrl(room.pin)} pin={room.pin} size={220} />
-			<p className="text-white/60">Add songs from your phone or from Discover to start singing.</p>
+			{next ? (
+				<button type="button" onClick={skip} className={primaryButton}>
+					<Play size={18} fill="currentColor" /> Play next: {next.title}
+				</button>
+			) : (
+				<p className="text-white/60">Add songs from your phone or from Discover to start singing.</p>
+			)}
 			{room.online && (
 				<p className="max-w-md text-sm text-white/60">
 					Online party: everyone hears the song on their own phone, so friends can join from anywhere.
