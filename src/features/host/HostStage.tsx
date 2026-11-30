@@ -24,6 +24,7 @@ import { setLyricProgress } from "../lyrics/lyricWipe";
 import { findCurrentLine, LYRIC_LEAD_MS, useLyrics } from "../lyrics/useLyrics";
 import { midiToFrequency } from "../pitch/notes";
 import { applyBgmEffects, bgmNeedsUnlock, unlockBgm } from "../playback/bgmEffects";
+import { KeyStepper } from "../audio/AudioSettings";
 import { useSongClock } from "../playback/useSongClock";
 import { isSung, lineProgress, notesForLyrics, shiftNotes } from "../scoring/lyricNotes";
 import { NoteLane, type LaneSinger } from "../scoring/NoteLane";
@@ -931,6 +932,7 @@ function SongStage({ item, song, room, camera, onStart }: SongStageProps) {
 										: "Loading the song…"}
 								</button>
 							)}
+							<KeyStepper room={room} />
 							<p className="text-white/50">Turn your Pocket Mic on to sing along.</p>
 						</div>
 						<div className="w-full max-w-md rounded-3xl bg-ink-900/80 p-6 ring-1 ring-white/5">

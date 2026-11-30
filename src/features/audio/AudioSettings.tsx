@@ -92,6 +92,36 @@ function LyricsNudge({ room }: { room: RoomState }) {
 	);
 }
 
+/** "Key: +2" with − and + either side, for the screen before a song (locked once it starts). */
+export function KeyStepper({ room }: { room: RoomState }) {
+	const { socket } = useLobby();
+	const status = room.playback?.status;
+	const locked = status === "playing" || status === "paused";
+	const { min, max, step } = AUDIO_RANGE.transpose;
+	// Shown until the party's key moves off `base`, so quick presses build on each other (as in SliderRow).
+	const [pending, setPending] = useState<{ value: number; base: number } | null>(null);
+	const party = room.audio.transpose;
+	const value = pending && pending.base === party ? pending.value : party;
+	const move = (by: number) => {
+		const next = Math.min(max, Math.max(min, value + by));
+		setPending({ value: next, base: party });
+		socket.emit("audio:settings", { transpose: next });
+	};
+	const button =
+		"flex size-10 cursor-pointer items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20 disabled:cursor-default disabled:opacity-30";
+	return (
+		<div className="flex items-center gap-3">
+			<button type="button" className={button} disabled={locked || value <= min} onClick={() => move(-step)} aria-label="Lower the key">
+				<Minus size={18} />
+			</button>
+			<span className="w-24 text-center text-lg font-semibold tabular-nums">Key: {LABELS.transpose.show(value)}</span>
+			<button type="button" className={button} disabled={locked || value >= max} onClick={() => move(step)} aria-label="Raise the key">
+				<Plus size={18} />
+			</button>
+		</div>
+	);
+}
+
 export function AudioSettingsPanel({
 	room,
 	canSetVolume = true,
