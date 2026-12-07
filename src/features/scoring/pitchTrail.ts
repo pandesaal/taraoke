@@ -8,6 +8,8 @@ const MAX_GAP_MS = 600;
 const JUMP_SEMITONES = 2;
 const JUMP_CONFIRM_FRAMES = 3;
 const JUMP_AGREEMENT = 1;
+// A jump of about an octave is often the detector slipping, so it needs ~200 ms of agreement.
+const OCTAVE_CONFIRM_FRAMES = 12;
 
 export interface SungPoint {
 	timeMs: number;
@@ -46,9 +48,10 @@ export function createReceivedTrail(): PitchTrail {
 	};
 }
 
-/** Moves `midi` to the octave nearest `reference`, so octave slips don't make the line jump. */
-function nearestOctave(midi: number, reference: number) {
-	return midi + 12 * Math.round((reference - midi) / 12);
+/** Whether `midi` is about a whole number of octaves away from `reference`. */
+function isOctaveJump(midi: number, reference: number) {
+	const octaves = Math.round((midi - reference) / 12);
+	return octaves !== 0 && Math.abs(midi - reference - 12 * octaves) <= JUMP_AGREEMENT;
 }
 
 function median(values: number[]) {
@@ -90,16 +93,15 @@ export function createPitchTrail(): PitchTrail {
 			}
 
 			if (smoothed === null) {
-				// Keep the octave of the last phrase, if there was one.
-				smoothed = lastSung?.midi != null ? nearestOctave(midi, lastSung.midi) : midi;
+				smoothed = midi;
 			} else {
-				const folded = nearestOctave(midi, smoothed);
-				if (Math.abs(folded - smoothed) > JUMP_SEMITONES) {
-					pending.push(folded);
-					const agreeing = pending.slice(-JUMP_CONFIRM_FRAMES);
+				if (Math.abs(midi - smoothed) > JUMP_SEMITONES) {
+					pending.push(midi);
+					const frames = isOctaveJump(midi, smoothed) ? OCTAVE_CONFIRM_FRAMES : JUMP_CONFIRM_FRAMES;
+					const agreeing = pending.slice(-frames);
 					const center = median(agreeing);
 					if (
-						agreeing.length < JUMP_CONFIRM_FRAMES ||
+						agreeing.length < frames ||
 						agreeing.some((value) => Math.abs(value - center) > JUMP_AGREEMENT)
 					) {
 						return;
@@ -108,7 +110,7 @@ export function createPitchTrail(): PitchTrail {
 					smoothed = center;
 				} else if (lastSung) {
 					const alpha = 1 - Math.exp(-(timeMs - lastSung.timeMs) / SMOOTHING_MS);
-					smoothed += alpha * (folded - smoothed);
+					smoothed += alpha * (midi - smoothed);
 				}
 				pending = [];
 			}
