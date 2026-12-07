@@ -24,6 +24,7 @@ import { partySummary } from "../shared/standings.ts";
 import { QUIZ_ROUNDS } from "../shared/quiz.ts";
 import { pickQuizSongs, QuizGame } from "./quiz.ts";
 import { advance, shuffled, stopCurrent } from "./queueActions.ts";
+import { cleanSingerUpdate } from "./singerUpdate.ts";
 import { stampAt } from "../shared/playbackClock.ts";
 import { warmSongFiles } from "./songs.ts";
 
@@ -478,7 +479,8 @@ export function attachLobby(io: LobbyServer) {
 
 		socket.on("singer:update", (update) => {
 			if (!room || !player) return;
-			socket.volatile.to(room.state.pin).emit("singer:update", { ...update, playerId: player.id });
+			const cleaned = cleanSingerUpdate(update, player.id);
+			if (cleaned) socket.volatile.to(room.state.pin).emit("singer:update", cleaned);
 		});
 
 		socket.on("singer:final", (result) => {
