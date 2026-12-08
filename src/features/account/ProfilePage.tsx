@@ -69,11 +69,9 @@ export function ProfilePage() {
 					</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-2 max-md:w-full sm:gap-3">
-					{!account.premium && (
-						<Link to="../premium" relative="path" className={`${secondaryButton} px-4 py-1.5 text-sm`}>
-							<Crown size={14} /> Premium
-						</Link>
-					)}
+					<Link to="../premium" relative="path" className={`${secondaryButton} px-4 py-1.5 text-sm`}>
+						<Crown size={14} /> {account.premium ? "Manage Premium" : "Premium"}
+					</Link>
 					<Link to="../friends" relative="path" className={`${secondaryButton} px-4 py-1.5 text-sm`}>
 						<Users size={14} /> Friends
 					</Link>
