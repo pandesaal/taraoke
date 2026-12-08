@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { guessLanguage } from "../../../shared/language";
 import type { SongUpdate } from "../../../shared/songs";
 import { Link, useBlocker } from "react-router";
-import { BookOpen, Check, FileVideo, Loader2, Upload } from "lucide-react";
+import { BookOpen, Check, FileVideo, ListPlus, Loader2, RotateCcw, Upload, X } from "lucide-react";
 import { panel, primaryButton, secondaryButton, textField } from "../../components/styles";
 import { addSong, updateSong, type StoredSong } from "../../songs/library";
 import { KaraokeStage } from "../stage/KaraokeStage";
@@ -11,6 +11,7 @@ import { LyricsEditor } from "../songbook/LyricsEditor";
 import { useSongPlayer } from "../songbook/useSongPlayer";
 import type { LyricsChanges } from "./matchLyrics";
 import { PIPELINE_STEPS, runPipeline, type StepId, type StepUpdate } from "./runPipeline";
+import { nextJob, removeJob, retryJob, updateJob, type QueuedJob } from "./uploadQueue";
 
 // The pipeline's steps, then uploading the result to the songbook.
 const STEPS = [...PIPELINE_STEPS, { id: "save", label: "Saving to the songbook" }] as const;
@@ -64,21 +65,117 @@ function ProgressList({ steps }: { steps: StepState }) {
 	);
 }
 
-/** Admin page: turns an uploaded music video into a karaoke-ready song in the songbook. */
+interface UploadJob extends QueuedJob {
+	file: File;
+	title: string;
+	artist: string;
+	lyrics: string;
+	song?: StoredSong;
+	changes?: LyricsChanges;
+}
+
+/** Runs one song through the pipeline and saves it to the songbook. */
+async function processJob(job: UploadJob, updateStep: (update: UploadStepUpdate) => void) {
+	const info = { title: job.title, artist: job.artist };
+	const { video, bgm, vocals, lyricsChanges, ...result } = await runPipeline(job.file, { ...info, lyrics: job.lyrics }, updateStep);
+	updateStep({ step: "save", status: "active", progress: 0 });
+	const song = await addSong(
+		{ id: crypto.randomUUID(), ...info, createdAt: Date.now(), ...result, language: guessLanguage(result.lrc), notesVersion: NOTES_VERSION },
+		{ upload: { type: job.file.type, name: job.file.name }, video, bgm, vocals },
+		(progress) => updateStep({ step: "save", status: "active", progress }),
+	);
+	return { song, changes: lyricsChanges };
+}
+
+function JobRow({
+	job,
+	steps,
+	reviewing,
+	onReview,
+	onRetry,
+	onRemove,
+}: {
+	job: UploadJob;
+	steps: StepState;
+	reviewing: boolean;
+	onReview: () => void;
+	onRetry: () => void;
+	onRemove: () => void;
+}) {
+	return (
+		<li className="flex flex-col gap-4 rounded-2xl bg-ink-900/60 p-4">
+			<div className="flex items-center gap-3">
+				<span className="flex size-8 shrink-0 items-center justify-center">
+					{job.status === "processing" ? (
+						<Loader2 size={20} className="animate-spin text-orange" />
+					) : job.status === "done" ? (
+						<span className="flex size-6 items-center justify-center rounded-full bg-magenta">
+							<Check size={15} strokeWidth={3} />
+						</span>
+					) : (
+						<FileVideo size={20} className={job.status === "failed" ? "text-pink" : "text-white/40"} />
+					)}
+				</span>
+				<div className="min-w-0 flex-1">
+					<p className="truncate font-semibold">{job.title}</p>
+					<p className={`text-sm ${job.status === "failed" ? "break-words text-pink" : "truncate text-white/55"}`}>
+						{job.status === "waiting"
+							? `Waiting${job.artist ? ` · ${job.artist}` : ""}`
+							: job.status === "processing"
+								? "Processing…"
+								: job.status === "done"
+									? "In the songbook"
+									: `Error: ${job.error}`}
+					</p>
+				</div>
+				{job.status === "done" && (
+					<button type="button" onClick={onReview} disabled={reviewing} className={secondaryButton}>
+						{reviewing ? "Reviewing" : "Review lyrics"}
+					</button>
+				)}
+				{job.status === "failed" && (
+					<button type="button" onClick={onRetry} className={secondaryButton}>
+						<RotateCcw size={16} />
+						Retry
+					</button>
+				)}
+				{(job.status === "waiting" || job.status === "failed") && (
+					<button type="button" onClick={onRemove} aria-label={`Remove ${job.title}`} className="rounded-full p-2 text-white/55 transition hover:bg-white/10 hover:text-white">
+						<X size={18} />
+					</button>
+				)}
+			</div>
+			{job.status === "processing" && <ProgressList steps={steps} />}
+		</li>
+	);
+}
+
+/** Admin page: turns uploaded music videos into karaoke-ready songs in the songbook, one at a time. */
 export function UploadPage() {
 	const [file, setFile] = useState<File | null>(null);
 	const [title, setTitle] = useState("");
 	const [artist, setArtist] = useState("");
 	const [pastedLyrics, setPastedLyrics] = useState("");
-	const [running, setRunning] = useState(false);
+	const [jobs, setJobs] = useState<UploadJob[]>([]);
 	const [steps, setSteps] = useState<StepState>({});
-	const [error, setError] = useState<string | null>(null);
-	/** The song just added, to review the lyrics of. */
+	/** The added song whose lyrics are being reviewed. */
 	const [added, setAdded] = useState<StoredSong | null>(null);
 	const [lyricsChanges, setLyricsChanges] = useState<LyricsChanges>();
 	const { playing, play, stop } = useSongPlayer(setAdded);
+	const running = jobs.some((job) => job.status === "waiting" || job.status === "processing");
 
-	// Warn before leaving while a song is processing: closing or reloading the tab...
+	// The worker loop reads the latest queue, not the one from when it started.
+	const jobsRef = useRef<UploadJob[]>([]);
+	const changeJobs = useCallback((change: (jobs: UploadJob[]) => UploadJob[]) => {
+		jobsRef.current = change(jobsRef.current);
+		setJobs(jobsRef.current);
+	}, []);
+	const addedRef = useRef(added);
+	useEffect(() => {
+		addedRef.current = added;
+	}, [added]);
+
+	// Warn before leaving while songs are processing: closing or reloading the tab...
 	useEffect(() => {
 		if (!running) return;
 		const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -90,57 +187,85 @@ export function UploadPage() {
 	const blocker = useBlocker(running);
 	useEffect(() => {
 		if (blocker.state !== "blocked") return;
-		if (confirm("A song is still processing. Leave and lose the progress?")) blocker.proceed();
+		if (confirm("Songs are still processing. Leave and lose the queue?")) blocker.proceed();
 		else blocker.reset();
 	}, [blocker]);
 
 	const updateStep = (update: UploadStepUpdate) => setSteps((previous) => ({ ...previous, [update.step]: update }));
 
-	const process = async () => {
-		if (!file) return;
-		setRunning(true);
-		setError(null);
-		setSteps({});
-		setAdded(null);
+	const working = useRef(false);
+	const work = async () => {
+		if (working.current) return;
+		working.current = true;
 		try {
-			const info = { title: title.trim() || file.name.replace(/\.[^.]+$/, ""), artist: artist.trim() };
-			const { video, bgm, vocals, lyricsChanges: changes, ...result } = await runPipeline(file, { ...info, lyrics: pastedLyrics }, updateStep);
-			updateStep({ step: "save", status: "active", progress: 0 });
-			const saved = await addSong(
-				{ id: crypto.randomUUID(), ...info, createdAt: Date.now(), ...result, language: guessLanguage(result.lrc), notesVersion: NOTES_VERSION },
-				{ upload: { type: file.type, name: file.name }, video, bgm, vocals },
-				(progress) => updateStep({ step: "save", status: "active", progress }),
-			);
-			// Done: the step list has served its purpose, so swap it for the "added" banner.
-			setSteps({});
-			setAdded(saved);
-			setLyricsChanges(changes);
-			setFile(null);
-			setTitle("");
-			setArtist("");
-			setPastedLyrics("");
-		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
+			for (let job = nextJob(jobsRef.current); job; job = nextJob(jobsRef.current)) {
+				const id = job.id;
+				setSteps({});
+				changeJobs((all) => updateJob(all, id, { status: "processing" }));
+				try {
+					const { song, changes } = await processJob(job, updateStep);
+					changeJobs((all) => updateJob(all, id, { status: "done", song, changes }));
+					// Open the first finished song for review, without replacing one already open.
+					if (!addedRef.current) {
+						setAdded(song);
+						setLyricsChanges(changes);
+					}
+				} catch (err) {
+					changeJobs((all) => updateJob(all, id, { status: "failed", error: err instanceof Error ? err.message : String(err) }));
+				}
+			}
 		} finally {
-			setRunning(false);
+			working.current = false;
+			setSteps({});
 		}
+	};
+
+	const enqueue = () => {
+		if (!file) return;
+		const job: UploadJob = {
+			id: crypto.randomUUID(),
+			status: "waiting",
+			file,
+			title: title.trim() || file.name.replace(/\.[^.]+$/, ""),
+			artist: artist.trim(),
+			lyrics: pastedLyrics,
+		};
+		changeJobs((all) => [...all, job]);
+		setFile(null);
+		setTitle("");
+		setArtist("");
+		setPastedLyrics("");
+		void work();
+	};
+
+	const retry = (id: string) => {
+		changeJobs((all) => retryJob(all, id));
+		void work();
+	};
+
+	// Keeps the queue's copy current, so reopening the review shows the latest edits.
+	const reviewed = (song: StoredSong) => {
+		setAdded(song);
+		changeJobs((all) => all.map((job) => (job.song?.id === song.id ? { ...job, song } : job)));
 	};
 
 	const saveSong = async (song: StoredSong, update: SongUpdate) => {
 		try {
-			setAdded(await updateSong(song.id, update));
+			reviewed(await updateSong(song.id, update));
 		} catch (err) {
 			alert(`Couldn't save: ${err instanceof Error ? err.message : err}`);
 		}
 	};
 
+	const finished = jobs.filter((job) => job.status === "done").length;
+
 	return (
 		<main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 md:py-14">
 			<header>
-				<h1 className="text-5xl md:text-6xl">Add a song</h1>
+				<h1 className="text-5xl md:text-6xl">Add songs</h1>
 				<p className="mt-2 max-w-2xl text-lg text-white/60">
-					Upload a music video. It's split into a backing track and vocals, and the lyrics are looked up
-					online, pasted in, or transcribed from the vocals. The result is saved to the songbook.
+					Upload music videos. Each is split into a backing track and vocals, and the lyrics are looked up
+					online, pasted in, or transcribed from the vocals. Songs are processed one at a time and saved to the songbook.
 				</p>
 			</header>
 
@@ -150,71 +275,102 @@ export function UploadPage() {
 				</p>
 			)}
 
-			<section className={`${panel} flex w-full max-w-2xl flex-col gap-5 p-6 md:p-8`}>
-				<h2 className="text-3xl">New song</h2>
-				<label className="group flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-white/15 bg-ink-900/60 p-8 text-center transition hover:border-magenta has-disabled:cursor-default">
-					<span className="flex size-14 items-center justify-center rounded-full bg-brand shadow-lg shadow-pink/30 transition group-hover:scale-105">
-						{file ? <FileVideo size={26} /> : <Upload size={26} />}
-					</span>
-					<span className="font-semibold">{file ? file.name : "Choose a video or audio file"}</span>
-					<span className="text-sm text-white/50">
-						{file ? `${(file.size / 1e6).toFixed(1)} MB` : "MP4, MOV, WebM, MP3…"}
-					</span>
-					<input
-						type="file"
-						accept="video/*,audio/*"
-						disabled={running}
-						className="sr-only"
-						onChange={(event) => {
-							const chosen = event.target.files?.[0] ?? null;
-							setFile(chosen);
-							if (chosen && !title) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
-						}}
-					/>
-				</label>
-				<div className="grid gap-3 sm:grid-cols-2">
-					<input
-						value={title}
-						onChange={(event) => setTitle(event.target.value)}
-						placeholder="Song title"
-						aria-label="Song title"
-						disabled={running}
-						className={textField}
-					/>
-					<input
-						value={artist}
-						onChange={(event) => setArtist(event.target.value)}
-						placeholder="Artist"
-						aria-label="Artist"
-						disabled={running}
-						className={textField}
-					/>
-				</div>
-				<label className="flex flex-col gap-2">
-					<span className="text-sm text-white/60">
-						Lyrics (optional). Paste them to have them timed to the singing; leave empty to look them up online.
-					</span>
-					<textarea
-						value={pastedLyrics}
-						onChange={(event) => setPastedLyrics(event.target.value)}
-						placeholder="One line per lyric line"
-						disabled={running}
-						spellCheck={false}
-						className="h-40 w-full resize-y rounded-2xl bg-ink-900 p-4 text-sm leading-relaxed text-white/90 ring-2 ring-transparent outline-none focus:ring-magenta disabled:opacity-60"
-					/>
-				</label>
-				<button type="button" onClick={process} disabled={!file || running} className={`${primaryButton} py-3 text-lg`}>
-					{running && <Loader2 size={20} className="animate-spin" />}
-					{running ? "Processing…" : "Make it karaoke"}
-				</button>
-				{running && (
-					<p className="text-sm text-white/50">
-						This can take several minutes for a full song. Keep this tab open.
-					</p>
+			<div className="grid items-start gap-8 lg:grid-cols-2">
+				<section className={`${panel} flex w-full flex-col gap-5 p-6 md:p-8`}>
+					<h2 className="text-3xl">New song</h2>
+					<label className="group flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-white/15 bg-ink-900/60 p-8 text-center transition hover:border-magenta">
+						<span className="flex size-14 items-center justify-center rounded-full bg-brand shadow-lg shadow-pink/30 transition group-hover:scale-105">
+							{file ? <FileVideo size={26} /> : <Upload size={26} />}
+						</span>
+						<span className="font-semibold">{file ? file.name : "Choose a video or audio file"}</span>
+						<span className="text-sm text-white/50">
+							{file ? `${(file.size / 1e6).toFixed(1)} MB` : "MP4, MOV, WebM, MP3…"}
+						</span>
+						<input
+							type="file"
+							accept="video/*,audio/*"
+							className="sr-only"
+							onChange={(event) => {
+								const chosen = event.target.files?.[0] ?? null;
+								setFile(chosen);
+								if (chosen && !title) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
+								// Lets the same file be picked again after it's queued.
+								event.target.value = "";
+							}}
+						/>
+					</label>
+					<div className="grid gap-3 sm:grid-cols-2">
+						<input
+							value={title}
+							onChange={(event) => setTitle(event.target.value)}
+							placeholder="Song title"
+							aria-label="Song title"
+							className={textField}
+						/>
+						<input
+							value={artist}
+							onChange={(event) => setArtist(event.target.value)}
+							placeholder="Artist"
+							aria-label="Artist"
+							className={textField}
+						/>
+					</div>
+					<label className="flex flex-col gap-2">
+						<span className="text-sm text-white/60">
+							Lyrics (optional). Paste them to have them timed to the singing; leave empty to look them up online.
+						</span>
+						<textarea
+							value={pastedLyrics}
+							onChange={(event) => setPastedLyrics(event.target.value)}
+							placeholder="One line per lyric line"
+							spellCheck={false}
+							className="h-40 w-full resize-y rounded-2xl bg-ink-900 p-4 text-sm leading-relaxed text-white/90 ring-2 ring-transparent outline-none focus:ring-magenta"
+						/>
+					</label>
+					<button type="button" onClick={enqueue} disabled={!file} className={`${primaryButton} py-3 text-lg`}>
+						{running ? <ListPlus size={20} /> : null}
+						{running ? "Add to queue" : "Make it karaoke"}
+					</button>
+				</section>
+
+				{jobs.length > 0 && (
+					<section className={`${panel} flex w-full flex-col gap-4 p-6 md:p-8`}>
+						<div className="flex items-center gap-3">
+							<h2 className="flex-1 text-3xl">Queue</h2>
+							{finished > 0 && (
+								<button
+									type="button"
+									onClick={() => changeJobs((all) => all.filter((job) => job.status !== "done"))}
+									className={secondaryButton}>
+									Clear done
+								</button>
+							)}
+						</div>
+						{running && (
+							<p className="text-sm text-white/50">
+								A full song can take several minutes. Keep this tab open until the queue is done.
+							</p>
+						)}
+						<ol className="flex flex-col gap-3">
+							{jobs.map((job) => (
+								<JobRow
+									key={job.id}
+									job={job}
+									steps={steps}
+									reviewing={Boolean(job.song && added?.id === job.song.id)}
+									onReview={() => {
+										if (!job.song) return;
+										setAdded(job.song);
+										setLyricsChanges(job.changes);
+									}}
+									onRetry={() => retry(job.id)}
+									onRemove={() => changeJobs((all) => removeJob(all, job.id))}
+								/>
+							))}
+						</ol>
+					</section>
 				)}
-				{(running || Object.keys(steps).length > 0) && <ProgressList steps={steps} />}
-				{error && <p className="text-pink">Error: {error}</p>}
-			</section>
+			</div>
 
 			{added && (
 				<>
@@ -234,7 +390,7 @@ export function UploadPage() {
 						changes={lyricsChanges}
 						onSave={(update) => void saveSong(added, update)}
 						onPlay={(lrc) => void play(added, lrc)}
-						onSongChange={setAdded}
+						onSongChange={reviewed}
 					/>
 				</>
 			)}
