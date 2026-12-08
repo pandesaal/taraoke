@@ -11,7 +11,7 @@ import {
 	REVEAL_MS,
 	type QuizState,
 } from "../shared/quiz.ts";
-import { hasCover, SONG_FILE_KINDS } from "../shared/songs.ts";
+import { hasCover } from "../shared/songs.ts";
 import { parseLrcLines } from "../shared/words.ts";
 import { SongModel } from "./songModel.ts";
 
@@ -33,7 +33,8 @@ const CLIP_BEFORE_LINE_MS = 500;
 /** `count` random songs with a backing track and lyrics, no repeats. */
 export async function pickQuizSongs(count: number): Promise<QuizSong[]> {
 	const found = await SongModel.find(
-		{ files: { $all: [...SONG_FILE_KINDS] } },
+		// The quiz plays only the backing track. Files are kept under `storage`; `files` only exists when sent.
+		{ "storage.bgm": { $exists: true } },
 		{ id: 1, title: 1, artist: 1, cover: 1, lrc: 1, language: 1 },
 	).lean();
 	const songs = found
