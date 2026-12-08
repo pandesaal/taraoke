@@ -62,8 +62,6 @@ const COUNTDOWN_MS = 3000;
 const SILENT_SONG_TAIL_MS = 4000;
 // Playback is re-reported this often while playing, so devices correct any drift.
 const HEARTBEAT_MS = 2000;
-// "Who's singing?" stays up this long, then the song starts on its own.
-const AUTO_START_S = 15;
 // The results stay up this long before the next song comes on.
 const RESULTS_MS = 12_000;
 // After the reel's last clip, before the next song.
@@ -204,7 +202,6 @@ function SongStage({ item, song, room, camera, onStart }: SongStageProps) {
 	const [countdown, setCountdown] = useState<number | null>(null);
 	const [buffering, setBuffering] = useState(false);
 	const [needsClick, setNeedsClick] = useState(false);
-	const [autoStartIn, setAutoStartIn] = useState(AUTO_START_S);
 	// Guess the Song is on: the song waits.
 	const quizOn = room.quiz !== null;
 
@@ -504,21 +501,6 @@ function SongStage({ item, song, room, camera, onStart }: SongStageProps) {
 		}, 0);
 		return () => window.clearTimeout(timer);
 	}, [status, resume, resetClock, play, changeStatus]);
-
-	// Starts on its own after a moment, so the party keeps moving.
-	useEffect(() => {
-		if (status !== "ready" || resume || quizOn) return;
-		const deadline = performance.now() + AUTO_START_S * 1000;
-		const timer = window.setInterval(() => {
-			const left = Math.ceil((deadline - performance.now()) / 1000);
-			setAutoStartIn(left);
-			if (left <= 0) {
-				window.clearInterval(timer);
-				start();
-			}
-		}, 250);
-		return () => window.clearInterval(timer);
-	}, [status, resume, start, quizOn]);
 
 	// Keeps everyone's clocks on the host's.
 	useEffect(() => {
@@ -946,9 +928,7 @@ function SongStage({ item, song, room, camera, onStart }: SongStageProps) {
 									) : (
 										<Loader2 size={22} className="animate-spin" />
 									)}
-									{status === "ready"
-										? `Start singing (${Math.max(0, autoStartIn)})`
-										: "Loading the song…"}
+									{status === "ready" ? "Start singing" : "Loading the song…"}
 								</button>
 							)}
 							<KeyStepper room={room} />
