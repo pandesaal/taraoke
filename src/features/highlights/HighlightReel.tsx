@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useLocation } from "react-router";
 import { ChevronLeft, ChevronRight, Download, Loader2 } from "lucide-react";
 import { exportFiltered, FILTERS, saveBlob, type Filter } from "./filters";
+import { fetchClip } from "./fetchClip";
 import { CLIP_DAYS, type HighlightClip } from "../../../shared/highlights";
 import { useAccount } from "../account/useAccount";
 import { PremiumPopup } from "../lobby/ui";
@@ -22,29 +23,33 @@ export function DownloadClip({ clip, filter, className = "" }: { clip: Highlight
 	const [paywall, setPaywall] = useState(false);
 	const [progress, setProgress] = useState<number | null>(null);
 	const style = `flex cursor-pointer items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/20 disabled:cursor-wait ${className}`;
-	if (account?.premium && filter.id === "original")
-		return (
-			<a href={clip.downloadUrl} download className={style}>
-				<Download size={14} /> Download
-			</a>
-		);
 	if (account?.premium) {
+		const original = filter.id === "original";
 		const run = async () => {
 			setProgress(0);
 			try {
-				// From the download link, so the server's Premium check applies to filtered clips too.
-				const blob = await exportFiltered(clip.downloadUrl, filter, clip.endMs - clip.startMs, setProgress);
-				saveBlob(blob, `tara-oke-highlight-${filter.id}.webm`);
+				const file = await fetchClip(clip.downloadUrl);
+				if (original) {
+					saveBlob(file, `tara-oke-highlight.${file.type.includes("mp4") ? "mp4" : "webm"}`);
+					return;
+				}
+				const source = URL.createObjectURL(file);
+				try {
+					saveBlob(await exportFiltered(source, filter, clip.endMs - clip.startMs, setProgress), `tara-oke-highlight-${filter.id}.webm`);
+				} finally {
+					URL.revokeObjectURL(source);
+				}
 			} catch (err) {
 				alert(err instanceof Error ? err.message : String(err));
 			} finally {
 				setProgress(null);
 			}
 		};
+		const label = progress === null ? (original ? "Download" : `Download (${filter.label})`) : original ? "Downloading…" : `Applying ${filter.label}… ${Math.round(progress * 100)}%`;
 		return (
 			<button type="button" onClick={() => void run()} disabled={progress !== null} className={style}>
 				{progress === null ? <Download size={14} /> : <Loader2 size={14} className="animate-spin" />}
-				{progress === null ? `Download (${filter.label})` : `Applying ${filter.label}… ${Math.round(progress * 100)}%`}
+				{label}
 			</button>
 		);
 	}
